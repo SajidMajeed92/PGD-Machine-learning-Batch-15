@@ -1,0 +1,944 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Support Vector Machines</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Inter:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400;1,600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Theme "The Widest Margin": cyan = class +1, magenta = class -1, gold = the boundary.
+   Dark slides tell the story; light graph-paper slides carry the maths and diagrams. */
+:root{
+  --night:#0B1029; --night2:#151C4A; --paper:#F7F9FC; --paper2:#EDF1F8;
+  --ink:#141A3A; --muted:#5B6390; --line:#DCE1EE;
+  --cyan:#22D3EE; --cyan-d:#0E8FAB; --mag:#F25F8B; --mag-d:#D03A6A;
+  --gold:#FFC04D; --gold-d:#A86F00; --violet:#7C6CF0;
+  --ink-dark:#E8ECFF; --muted-dark:#9AA3D4;
+  --display:"Sora","Segoe UI",system-ui,sans-serif;
+  --body:"Inter","Segoe UI",system-ui,sans-serif;
+  --math:"STIX Two Text","Cambria Math","Times New Roman",serif;
+  --mono:"JetBrains Mono",Consolas,ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:#05081a;font-family:var(--body);color:var(--ink);-webkit-print-color-adjust:exact;print-color-adjust:exact;overflow:hidden}
+
+/* ---------- stage ---------- */
+.deck{position:fixed;inset:0;display:grid;place-items:center}
+.frame{position:absolute;left:50%;top:50%;width:1280px;height:720px;transform:translate(-50%,-50%) scale(var(--s,1));display:none}
+.frame.active{display:block}
+.notes{display:none}
+.slide{position:relative;width:1280px;height:720px;overflow:hidden;padding:52px 72px 64px}
+
+/* ---------- surfaces ---------- */
+.light{background:var(--paper);color:var(--ink);
+  background-image:linear-gradient(rgba(20,26,58,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(20,26,58,.045) 1px,transparent 1px);
+  background-size:32px 32px}
+.dark{background:radial-gradient(1200px 700px at 78% 20%,#1d2560 0%,var(--night) 60%);color:var(--ink-dark);
+  background-image:radial-gradient(900px 600px at 80% 15%,rgba(124,108,240,.28),transparent 60%),radial-gradient(700px 500px at 10% 100%,rgba(34,211,238,.12),transparent 60%),linear-gradient(rgba(154,163,212,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(154,163,212,.06) 1px,transparent 1px);
+  background-size:auto,auto,32px 32px,32px 32px;background-color:var(--night)}
+.split{padding:0;display:grid;grid-template-columns:1fr 1fr}
+.split>.half{padding:52px 56px 64px;position:relative;display:flex;flex-direction:column;gap:18px}
+
+/* ---------- type ---------- */
+h1,h2,h3{font-family:var(--display);margin:0;line-height:1.12;text-wrap:balance}
+h1{font-size:76px;font-weight:800;letter-spacing:-.03em}
+h2{font-size:42px;font-weight:700;letter-spacing:-.02em}
+h3{font-size:22px;font-weight:700}
+p{margin:0}
+.kicker{font-family:var(--mono);font-size:14px;letter-spacing:.14em;text-transform:uppercase;font-weight:600;color:var(--cyan-d);margin-bottom:10px}
+.dark .kicker{color:var(--cyan)}
+.lede{font-size:22px;line-height:1.5;color:var(--muted);max-width:60ch}
+.dark .lede{color:var(--muted-dark)}
+.hl{color:var(--gold-d);font-weight:600}
+.dark .hl{color:var(--gold)}
+.pos{color:var(--cyan-d);font-weight:600} .dark .pos{color:var(--cyan)}
+.neg{color:var(--mag-d);font-weight:600} .dark .neg{color:var(--mag)}
+.m{font-family:var(--math);font-size:1.12em}
+.m i{font-style:italic}
+code{font-family:var(--mono);font-size:.88em;background:var(--paper2);padding:1px 6px;border-radius:4px}
+.dark code{background:rgba(255,255,255,.08)}
+
+/* ---------- layout ---------- */
+.head{margin-bottom:26px}
+.two{display:grid;grid-template-columns:540px 1fr;gap:44px;align-items:start}
+.two.even{grid-template-columns:1fr 1fr}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.fig svg{width:100%;height:auto;display:block}
+.cap{font-size:15px;color:var(--muted);margin-top:6px}
+.dark .cap{color:var(--muted-dark)}
+
+/* formula box */
+.eq{font-family:var(--math);font-size:32px;padding:12px 22px;border-left:4px solid var(--gold);background:rgba(255,192,77,.12);border-radius:0 8px 8px 0;line-height:1.35}
+.eq small{display:block;font-family:var(--body);font-size:14px;color:var(--muted);margin-top:2px}
+.dark .eq small{color:var(--muted-dark)}
+
+/* step-by-step */
+ol.steps{list-style:none;margin:0;padding:0;counter-reset:st;display:flex;flex-direction:column;gap:9px}
+ol.steps li{counter-increment:st;position:relative;padding-left:40px;font-size:18.5px;line-height:1.42}
+ol.steps li::before{content:counter(st);position:absolute;left:0;top:1px;width:27px;height:27px;border-radius:50%;background:var(--ink);color:var(--paper);font:600 14px/27px var(--mono);text-align:center}
+.dark ol.steps li::before{background:var(--gold);color:var(--night)}
+ol.steps.tight li{font-size:17.5px}
+
+ul.dots{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:10px;font-size:20px;line-height:1.45}
+ul.dots li::marker{color:var(--gold-d)}
+.dark ul.dots li::marker{color:var(--gold)}
+
+/* cards */
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px 22px;display:flex;flex-direction:column;gap:10px}
+.dark .card{background:rgba(255,255,255,.05);border-color:rgba(154,163,212,.25)}
+.card.on{border:2px solid var(--gold)}
+.tag{font-family:var(--mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.chip{display:inline-block;font-family:var(--mono);font-size:13px;padding:3px 10px;border-radius:99px;border:1px solid var(--line);background:#fff;margin:3px 4px 3px 0}
+.chip.svm{border-color:var(--gold);background:rgba(255,192,77,.18);font-weight:600}
+
+/* tables */
+table{border-collapse:collapse;width:100%;font-size:17px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--mono);font-size:12.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+td.num{font-family:var(--math);font-size:19px;font-variant-numeric:tabular-nums}
+.ok{color:#1a8a4a;font-weight:600}
+
+/* code */
+pre{margin:0;font-family:var(--mono);font-size:15.5px;line-height:1.6;background:#0F1433;color:#DDE3FF;padding:20px 22px;border-radius:12px;overflow:hidden}
+pre .k{color:#FFC04D} pre .s{color:#7EE3F5} pre .c{color:#8089B8} pre .n{color:#F59AB7}
+
+/* strip */
+.strip{position:absolute;left:0;right:0;bottom:0;height:64px;background:var(--night);color:var(--ink-dark);display:flex;align-items:center;gap:14px;padding:0 72px 0;font-size:18px}
+.strip b{color:var(--gold);font-family:var(--display);white-space:nowrap}
+
+/* footer */
+.foot{position:absolute;left:72px;right:72px;bottom:22px;display:flex;justify-content:space-between;font-family:var(--mono);font-size:12px;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;pointer-events:none}
+.dark .foot,.split .foot{color:var(--muted-dark)}
+.has-strip .foot{display:none}
+
+/* split method boards */
+.board{display:flex;flex-direction:column;gap:10px;min-width:0}
+.board h3{font-size:21px}
+.board p{font-size:16.5px;line-height:1.45}
+.board .use{font-size:15.5px;line-height:1.45}
+.board .use b{color:#1a8a4a} .board .use b.no{color:var(--mag-d)}
+.board pre{font-size:12.5px;padding:12px 14px;line-height:1.5}
+
+/* workflow */
+.flow{display:flex;align-items:center;gap:10px;flex-wrap:nowrap;margin-top:40px}
+.step{flex:1;background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px 14px;text-align:center;font-family:var(--display);font-weight:600;font-size:17px;min-height:112px;display:flex;flex-direction:column;justify-content:center;gap:6px}
+.step small{font-family:var(--body);font-weight:400;font-size:13.5px;color:var(--muted)}
+.step.on{border:2px solid var(--gold);background:#FFF7E3}
+.arr{color:var(--muted);font-size:22px}
+
+/* UI */
+.ui{position:fixed;right:14px;top:10px;opacity:.35;transition:opacity .2s}.ui:hover,.ui:focus-within{opacity:1}.ui{display:flex;gap:8px;align-items:center;font-family:var(--mono);font-size:12px;color:#9AA3D4;z-index:5}
+.ui button{background:rgba(255,255,255,.08);color:#E8ECFF;border:1px solid rgba(154,163,212,.35);border-radius:6px;padding:6px 10px;font:inherit;cursor:pointer}
+.ui button:focus-visible{outline:2px solid var(--gold)}
+.notepanel{position:fixed;left:0;right:0;bottom:0;max-height:34vh;overflow:auto;background:#0F1433;color:#E8ECFF;border-top:2px solid var(--gold);padding:16px 24px 48px;font-size:16px;line-height:1.55;z-index:4}
+.notepanel b{color:var(--gold);font-family:var(--mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;display:block;margin-bottom:6px}
+.progress{position:fixed;left:0;top:0;height:3px;background:var(--gold);z-index:6;transition:width .25s}
+
+@media (prefers-reduced-motion:no-preference){.frame.active .slide{animation:fade .35s ease}}
+@keyframes fade{from{opacity:.4}to{opacity:1}}
+
+/* ---------- print ---------- */
+@page{size:1280px 720px;margin:0}
+@page notes{size:1280px 1080px;margin:0}
+@media print{
+  html,body{height:auto;overflow:visible;background:#fff}
+  .deck{position:static;display:block}
+  .frame{display:block!important;position:relative;left:auto;top:auto;transform:none!important;break-after:page;page-break-after:always;width:1280px;height:720px;overflow:hidden}
+  .frame .slide{animation:none!important}
+  .ui,.notepanel,.progress{display:none!important}
+  html.print-notes .frame{page:notes;height:1080px}
+  html.print-notes .notes{display:block;height:360px;padding:30px 72px;background:#fff;color:#141A3A;font-size:19px;line-height:1.6;border-top:3px solid #FFC04D}
+  html.print-notes .notes::before{content:"Speaker notes";display:block;font:600 13px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:#A86F00;margin-bottom:8px}
+}
+</style>
+</head>
+<body>
+<div class="progress" id="progress"></div>
+<main class="deck" id="deck">
+
+<!-- 1 TITLE -->
+<div class="frame"><section class="slide dark" style="display:grid;grid-template-columns:1fr 560px;gap:40px;align-items:center">
+  <div style="display:flex;flex-direction:column;gap:22px">
+    <div class="kicker">PGD Machine Learning · Lecture</div>
+    <h1>Support Vector Machines</h1>
+    <p class="lede" style="font-size:24px">From splitting data the right way to finding the <span class="hl">widest margin</span> between two classes.</p>
+    <div style="display:flex;gap:22px;font-family:var(--mono);font-size:14px;color:var(--muted-dark);margin-top:10px">
+      <span><span style="color:var(--cyan)">●</span> class +1</span><span><span style="color:var(--mag)">●</span> class −1</span><span><span style="color:var(--gold)">━</span> decision boundary</span>
+    </div>
+  </div>
+  <div class="fig" data-fig="title"></div>
+</section>
+<aside class="notes">Welcome everyone. Today has three parts: a quick 20-minute recap of the ML foundations you already know, the small amount of maths SVM needs, and then Support Vector Machines. Keep this picture in mind: two classes of points and one gold line between them with an empty street around it. By the end of the lecture you will know exactly why SVM chooses that line.</aside></div>
+
+<!-- 2 AGENDA -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Today</div><h2>Agenda</h2></div>
+  <div class="three">
+    <div class="card"><div class="tag">Part 1 · 25 min</div><h3>ML foundations recap</h3>
+      <ul class="dots" style="font-size:18px"><li>Types of machine learning</li><li>The ML workflow</li><li>Train/test split: 5 methods</li><li>Overfitting, bias and variance</li></ul></div>
+    <div class="card on"><div class="tag">Part 2 · 35 min</div><h3>SVM concepts</h3>
+      <ul class="dots" style="font-size:18px"><li>What is SVM? (simple picture)</li><li>Hyperplane, margin planes, support vectors</li><li>Hard vs soft margin, the C parameter</li><li>Kernel trick, gamma, key terms</li></ul></div>
+    <div class="card"><div class="tag">Part 3 · 15 min</div><h3>SVM in practice</h3>
+      <ul class="dots" style="font-size:18px"><li>Feature scaling</li><li>scikit-learn code</li><li>Real-world uses, when to use</li><li>Summary and questions</li></ul></div>
+  </div>
+  <p class="lede" style="margin-top:30px;font-size:19px">Every idea today is explained with a picture. No formulas.</p>
+</section>
+<aside class="notes">Walk through the three parts. Part 1 is a quick recap of what students already know. Part 2 builds SVM from pictures: one boundary, the street around it, and the points that hold the street in place. Part 3 shows how to use SVM in scikit-learn and when to choose it.</aside></div>
+
+<!-- 3 TYPES -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 1 · Foundations</div><h2>Types of machine learning</h2></div>
+  <div class="three">
+    <div class="card on"><div class="tag">Supervised · labelled data</div><h3>Learn input → known output</h3>
+      <p style="font-size:17px;line-height:1.5"><b>Regression</b> predicts a number.<br><span class="chip">Linear Regression</span><span class="chip">KNN Regressor</span></p>
+      <p style="font-size:17px;line-height:1.5"><b>Classification</b> predicts a category.<br><span class="chip">Logistic Regression</span><span class="chip">KNN</span><span class="chip svm">SVM · today</span></p></div>
+    <div class="card"><div class="tag">Unsupervised · no labels</div><h3>Find structure in data</h3>
+      <p style="font-size:17px;line-height:1.5"><b>Clustering</b>: group similar customers.<br><b>Dimensionality reduction</b>: compress many features into a few.</p>
+      <p style="font-size:17px"><span class="chip">K-Means</span><span class="chip">PCA</span></p></div>
+    <div class="card"><div class="tag">Reinforcement · rewards</div><h3>Learn by trial and error</h3>
+      <p style="font-size:17px;line-height:1.5">An agent acts, receives a reward or penalty, and improves its strategy over time.</p>
+      <p style="font-size:17px"><span class="chip">Game agents</span><span class="chip">Robotics</span></p></div>
+  </div>
+  <p class="lede" style="margin-top:28px;font-size:19px">SVM is a <span class="hl">supervised</span> algorithm, mostly used for <span class="hl">classification</span>, like Logistic Regression and KNN.</p>
+</section>
+<aside class="notes">Quick recap. Ask the class to place the algorithms they know: Linear Regression is supervised regression; Logistic Regression and KNN are supervised classification (KNN can also do regression). SVM sits right beside them. Mention unsupervised and reinforcement learning only briefly as the other two families.</aside></div>
+
+<!-- 4 WORKFLOW -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 1 · Foundations</div><h2>The machine learning workflow</h2></div>
+  <div class="flow">
+    <div class="step">Define the problem<small>What do we predict?</small></div><span class="arr">→</span>
+    <div class="step">Collect data<small>Rows and features</small></div><span class="arr">→</span>
+    <div class="step">Clean and prepare<small>Missing values, scaling</small></div><span class="arr">→</span>
+    <div class="step on">Split the data<small>Train / validation / test</small></div><span class="arr">→</span>
+    <div class="step">Train<small>model.fit()</small></div><span class="arr">→</span>
+    <div class="step">Evaluate<small>Accuracy, R², F1</small></div><span class="arr">→</span>
+    <div class="step">Deploy<small>Use on new data</small></div>
+  </div>
+  <svg viewBox="0 0 1136 70" style="width:100%;margin-top:6px" aria-hidden="true">
+    <path d="M905 6 V40 H745 V14" fill="none" stroke="#A86F00" stroke-width="2" stroke-dasharray="6 5"/>
+    <path d="M745 8 l-6 10 h12 z" fill="#A86F00"/>
+    <text x="825" y="62" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="14" fill="#A86F00">tune hyperparameters and repeat</text>
+  </svg>
+  <p class="lede" style="margin-top:22px;font-size:20px">Today we zoom into the highlighted step. How we split decides whether our evaluation can be trusted.</p>
+</section>
+<aside class="notes">Every ML project follows roughly this pipeline. The loop between Train and Evaluate is where we tune hyperparameters, like K in KNN, or C and gamma in SVM later today. Highlight the Split step: if it is done wrong, every number we report afterwards is misleading.</aside></div>
+
+<!-- 5 WHY SPLIT -->
+<div class="frame"><section class="slide light">
+  <div class="head" style="margin-bottom:18px"><div class="kicker">Part 1 · Splitting data</div><h2>Why we split the data</h2></div>
+  <div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 18px">
+    <img src="train-test-split.png" alt="Train test split procedure: full dataset arranged into features and target, split into X_train, y_train, X_test, y_test, used for training and testing the ML model" style="display:block;width:100%;height:auto">
+  </div>
+  <p class="cap" style="text-align:right;margin-top:4px">Diagram: Built In, "Train Test Split"</p>
+  <div class="three" style="margin-top:10px;gap:28px">
+    <div class="board"><div class="tag">0 · Arrange</div><p>Separate the columns into <b>features (X)</b> and the <b>target (y)</b> we want to predict.</p></div>
+    <div class="board"><div class="tag">1 · Split</div><p>Randomly pick rows for <b>training</b> (usually 70–80%) and <b>testing</b> (20–30%).</p></div>
+    <div class="board"><div class="tag">2–3 · Train and test</div><p>Fit on the training set, score on the test set. Change hyperparameters and repeat.</p></div>
+  </div>
+</section>
+<aside class="notes">Walk through the diagram from left to right. Step 0: arrange the data into features and target. Step 1: the train test split, which is random sampling and then splitting into training and test sets. Steps 2 and 3: train on one part, test on the other. Ask: if I grade a student using the exact questions they practised, what am I measuring? Memory, not understanding. A model scored on its own training data can memorize it; KNN with K=1 always scores 100% on training data. The test set acts like new, unseen data.</aside></div>
+
+<!-- 6 SPLIT 1-3 -->
+<div class="frame"><section class="slide light">
+  <div class="head" style="margin-bottom:18px"><div class="kicker">Part 1 · Splitting data</div><h2>Split methods 1–3</h2></div>
+  <div class="three">
+    <div class="board"><div class="tag">1 · Hold-out</div><h3>Train / test split</h3>
+      <div class="fig" data-fig="holdout"></div>
+      <p>Shuffle once, keep 80% for training and 20% for testing.</p>
+      <p class="use"><b>Use when</b> data is large or you need a quick first check.<br><b class="no">Avoid when</b> data is small: the score depends on luck.</p>
+      <pre>train_test_split(X, y, test_size=0.2)</pre></div>
+    <div class="board"><div class="tag">2 · Three-way</div><h3>Train / validation / test</h3>
+      <div class="fig" data-fig="tvt"></div>
+      <p>Train fits the model, validation picks hyperparameters, test gives the final score.</p>
+      <p class="use"><b>Use when</b> you tune K, C, gamma and have enough data.<br><b class="no">Avoid when</b> data is small; use K-Fold instead.</p>
+      <pre># split twice: 20% test, then
+# 25% of the rest as validation</pre></div>
+    <div class="board"><div class="tag">3 · Stratified</div><h3>Stratified split</h3>
+      <div class="fig" data-fig="strat"></div>
+      <p>Keeps the class ratio the same in train and test (e.g. 90% normal, 10% fraud).</p>
+      <p class="use"><b>Use when</b> classes are imbalanced.<br><b class="no">Avoid when</b> the target is a number (regression).</p>
+      <pre>train_test_split(X, y, test_size=0.2,
+                 stratify=y)</pre></div>
+  </div>
+</section>
+<aside class="notes">Hold-out is the simplest. Three-way adds a validation set so we never tune on the test set; 0.25 of the remaining 80% gives a 60/20/20 split. Stratified splitting matters for imbalanced data: with 10% fraud, a random test set might get only 5% fraud, or none. With stratify=y, both sets keep the 90/10 ratio.</aside></div>
+
+<!-- 7 SPLIT 4-5 -->
+<div class="frame"><section class="slide light">
+  <div class="head" style="margin-bottom:18px"><div class="kicker">Part 1 · Splitting data</div><h2>Split methods 4–5</h2></div>
+  <div class="two even" style="gap:48px">
+    <div class="board"><div class="tag">4 · Cross-validation</div><h3>K-Fold cross-validation</h3>
+      <div class="fig" data-fig="kfold"></div>
+      <p>Cut the data into k folds. Train k times, each time testing on a different fold. Report the <b>mean ± std</b> of the k scores.</p>
+      <p class="use"><b>Use when</b> data is small or medium, or to compare models fairly. <b class="no">Avoid when</b> data is ordered in time.</p>
+      <pre>from sklearn.model_selection import KFold, cross_val_score
+cv = KFold(n_splits=5, shuffle=True, random_state=42)
+scores = cross_val_score(model, X, y, cv=cv)</pre></div>
+    <div class="board"><div class="tag">5 · Time-based</div><h3>Time series split</h3>
+      <div class="fig" data-fig="tss"></div>
+      <p>Always train on the past and test on the period right after it. The training window grows each round. Never shuffle.</p>
+      <p class="use"><b>Use when</b> rows have dates: sales, stock prices, sensors. <b class="no">Avoid when</b> row order means nothing.</p>
+      <pre>from sklearn.model_selection import TimeSeriesSplit
+cv = TimeSeriesSplit(n_splits=5)
+scores = cross_val_score(model, X, y, cv=cv)</pre></div>
+  </div>
+</section>
+<aside class="notes">K-Fold uses every row for both training and testing, so the estimate is more stable than a single split. We will use exactly this with GridSearchCV to tune SVM. For time series, shuffling would let the model see tomorrow while predicting today, which is cheating. TimeSeriesSplit keeps time order. In the diagram, grey blocks are future data not yet used.</aside></div>
+
+<!-- 8 OVERFIT -->
+<div class="frame"><section class="slide light has-strip">
+  <div class="head" style="margin-bottom:18px"><div class="kicker">Part 1 · Generalization</div><h2>Overfitting vs underfitting</h2></div>
+  <div class="three">
+    <div class="board"><div class="fig" data-fig="under"></div><h3>Underfitting</h3><p>Too simple. High error on train <b>and</b> test. High bias.<br>KNN with a very large K.</p></div>
+    <div class="board"><div class="fig" data-fig="good"></div><h3 style="color:#1a8a4a">Good fit</h3><p>Captures the pattern, ignores the noise. Low test error.</p></div>
+    <div class="board"><div class="fig" data-fig="over"></div><h3 style="color:var(--mag-d)">Overfitting</h3><p>Memorizes noise. Very low train error, high test error. High variance.<br>KNN with K = 1.</p></div>
+  </div>
+  <div class="strip"><b>Coming up:</b> SVM has two dials for this trade-off: <b style="color:var(--gold)">C</b> and <b style="color:var(--gold)">gamma</b>.</div>
+</section>
+<aside class="notes">This is the bias-variance trade-off. Underfitting: the straight line cannot follow the curve. Overfitting: the wiggly line passes through every point, including noise, and will fail on new data. Connect to KNN: K=1 overfits, a very large K underfits. Tease that SVM has two parameters, C and gamma, that move a model between these two extremes. That ends Part 1.</aside></div>
+
+<!-- 9 BIAS VARIANCE -->
+<div class="frame"><section class="slide light">
+  <div class="head" style="margin-bottom:18px"><div class="kicker">Part 1 · Generalization</div><h2>Bias and variance</h2></div>
+  <div class="two" style="grid-template-columns:500px 1fr;gap:44px">
+    <div class="col" style="gap:4px"><div class="fig" data-fig="targets" style="width:420px"></div><p class="cap" style="margin-top:0">Imagine training the same model many times on different samples of data. Each dot is one trained model's prediction. The centre is the true answer.</p></div>
+    <div class="col" style="gap:18px">
+      <div class="card" style="gap:8px"><div class="tag" style="color:#A86F00">Bias · "consistently wrong"</div>
+        <p style="font-size:18px;line-height:1.5">Error from a model that is <b>too simple</b> to capture the real pattern. It misses in the same direction every time, no matter which data it sees.</p>
+        <p style="font-size:16px;color:var(--muted)">Example: a straight line fitted to curved data. Leads to <b>underfitting</b>.</p></div>
+      <div class="card" style="gap:8px"><div class="tag" style="color:var(--mag-d)">Variance · "inconsistent"</div>
+        <p style="font-size:18px;line-height:1.5">Error from a model that is <b>too sensitive</b> to its training data. Change a few training rows and its predictions change a lot.</p>
+        <p style="font-size:16px;color:var(--muted)">Example: KNN with K = 1 follows every noisy point. Leads to <b>overfitting</b>.</p></div>
+      <p style="font-size:18px;line-height:1.5">The goal is the top-left target: <span class="hl">low bias and low variance</span>.</p>
+    </div>
+  </div>
+</section>
+<aside class="notes">Use the dartboard. Imagine we could collect many different training sets and train the same model on each; every dot is where one of those models lands. Bias is about where the dots are centred: a high-bias model is systematically off target, because it is too simple to represent the real pattern. Variance is about how spread out the dots are: a high-variance model gives very different answers depending on which training data it happened to see. Ask the class which target describes KNN with K=1 (bottom-left would be wrong; it is top-right: centred but scattered) and which describes a straight line on curved data (bottom-left: tight but off target).</aside></div>
+
+<!-- 10 TRADE-OFF -->
+<div class="frame"><section class="slide light">
+  <div class="head" style="margin-bottom:18px"><div class="kicker">Part 1 · Generalization</div><h2>The bias–variance trade-off</h2></div>
+  <div class="two" style="grid-template-columns:620px 1fr;gap:40px">
+    <div class="col"><div class="fig" data-fig="ucurve"></div></div>
+    <div class="col" style="gap:14px">
+      <ol class="steps tight">
+        <li>As a model gets <b>more complex</b>, bias goes <b>down</b>: it can follow the pattern better.</li>
+        <li>At the same time, variance goes <b>up</b>: it starts following the noise too.</li>
+        <li>Test error is lowest in the <span class="hl">middle</span>, the sweet spot.</li>
+        <li>We find that spot by trying settings and scoring them with a validation set or cross-validation.</li>
+      </ol>
+      <table style="font-size:15.5px">
+        <thead><tr><th>Setting</th><th>More bias</th><th>More variance</th></tr></thead>
+        <tbody>
+          <tr><td>KNN · K</td><td>large K</td><td>small K</td></tr>
+          <tr><td>SVM · C</td><td>small C</td><td>large C</td></tr>
+          <tr><td>SVM · gamma</td><td>small gamma</td><td>large gamma</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+<aside class="notes">Walk along the curve from left to right. On the left the model is too simple: high bias, underfitting, so both training and test error are high. On the right the model is too complex: high variance, overfitting, so training error is tiny but test error climbs. The sweet spot balances the two. We cannot compute it directly; we find it by trying hyperparameter values and scoring each with validation data or K-Fold cross-validation, which is exactly why we split data carefully. The table is a preview: K in KNN is a setting students know, and C and gamma are the SVM settings they will meet today.</aside></div>
+
+<!-- 11 WHAT IS SVM -->
+<div class="frame"><section class="slide light">
+  <div class="head" style="margin-bottom:18px"><div class="kicker">Part 2 · SVM concepts</div><h2>What is SVM? In simple words</h2></div>
+  <div class="two" style="grid-template-columns:520px 1fr;gap:40px">
+    <div class="col"><div class="fig" data-fig="whatis"></div></div>
+    <div class="col" style="gap:14px">
+      <p style="font-size:21px;line-height:1.45"><b>SVM (Support Vector Machine)</b> is a classification algorithm. It separates two groups with the <span class="hl">widest possible gap</span>.</p>
+      <div class="card" style="gap:6px;padding:16px 20px"><div class="tag" style="color:#A86F00">Think of it like this</div>
+        <p style="font-size:17px;line-height:1.5">Two villages sit on a map. You must build a straight road between them without touching any house. SVM builds the <b>widest road possible</b>. The centre line of the road is the <b>decision boundary</b>. The houses touching the road's edges are the <b>support vectors</b>.</p></div>
+      <ol class="steps tight">
+        <li>Plot the training points, coloured by class.</li>
+        <li>Look for lines that separate the two classes.</li>
+        <li>Pick the line with the widest gap on both sides.</li>
+        <li>Classify a new point by which side of the line it falls on.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+<aside class="notes">Start Part 2 with the big picture before any detail. Read the one-sentence definition, then tell the village story: two villages, one straight road, and the road must be as wide as possible without touching any house. Point to the picture: the gold centre line is the road's centre, the shaded band is the road, and the circled points are the houses at the road's edge. Everything in the next slides is just this story explained step by step. The name sounds complicated, but "support vectors" just means the points that hold the road in place.</aside></div>
+
+<!-- 12 SEPARABILITY -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 2 · SVM concepts</div><h2>Decision boundaries and linear separability</h2></div>
+  <div class="two even" style="gap:40px">
+    <div class="board"><div class="fig" data-fig="sepyes"></div><h3>Linearly separable</h3><p>One straight line puts every class +1 point on one side and every class −1 point on the other. Logistic Regression draws such a line.</p></div>
+    <div class="board"><div class="fig" data-fig="sepno"></div><h3>Not linearly separable</h3><p>No straight line can separate a ring from its centre. We will solve this later with the <span class="hl">kernel trick</span>.</p></div>
+  </div>
+</section>
+<aside class="notes">A decision boundary is where the model switches its prediction. If one straight line can separate the classes, the data is linearly separable. Ask: in the left picture, how many lines separate the classes perfectly? Infinitely many. That question is where SVM begins. The right picture shows the opposite problem, which we solve with kernels.</aside></div>
+
+<!-- 13 HOOK -->
+<div class="frame"><section class="slide dark" style="display:grid;grid-template-columns:1fr 580px;gap:40px;align-items:center">
+  <div style="display:flex;flex-direction:column;gap:20px">
+    <div class="kicker">Part 2 · Support Vector Machines</div>
+    <h1 style="font-size:62px">Which line is best?</h1>
+    <p class="lede">Lines <b style="color:var(--ink-dark)">A</b>, <b style="color:var(--ink-dark)">B</b> and <b style="color:var(--ink-dark)">C</b> all classify every training point correctly.</p>
+    <p class="lede">So which one will do best on <span class="hl">new</span> data?</p>
+  </div>
+  <div class="fig" data-fig="hook"></div>
+</section>
+<aside class="notes">Pause here and let students vote. Most will pick a line that stays far from both classes. That intuition is exactly SVM: a line that passes very close to some points will misclassify new points that land slightly to the side. A and B hug one class; C passes too close to the cyan points. The best line leaves the biggest safety gap on both sides.</aside></div>
+
+<!-- 14 HYPERPLANE -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 2 · SVM concepts</div><h2>The decision boundary</h2></div>
+  <div class="two">
+    <div class="col"><div class="fig" data-fig="hyper2"></div></div>
+    <div class="col" style="padding-top:10px">
+      <ol class="steps">
+        <li>SVM draws one boundary between the two classes. With 2 features it is a <b>line</b>, with 3 a flat <b>plane</b>, with more a <b>hyperplane</b>.</li>
+        <li>Everything on one side is predicted <span class="pos">class +1</span>. Everything on the other side is <span class="neg">class −1</span>.</li>
+        <li>To classify a new point, SVM simply checks <b>which side</b> of the boundary it falls on.</li>
+        <li>The farther a point is from the boundary, the more <b>confident</b> the prediction.</li>
+        <li>Logistic Regression also draws a boundary. What makes SVM different is <span class="hl">how it chooses</span> the boundary.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+<aside class="notes">The boundary splits the space into two regions, one per class, shown by the light shading. A new point is classified by which region it lands in; the question-mark point lands on the cyan side, so it is predicted class +1. "Hyperplane" just means the same idea with more than three features, where we can no longer draw it. Finish with the key question: Logistic Regression also draws a boundary, so what makes SVM different? The answer is on the next slide.</aside></div>
+
+<!-- 14b HYPERPLANE EXPLAINED -->
+<div class="frame"><section class="slide light">
+  <div class="head" style="margin-bottom:16px"><div class="kicker">Part 2 · SVM concepts</div><h2>What is a hyperplane?</h2></div>
+  <p class="lede" style="font-size:19px;margin-bottom:14px">A hyperplane is a <span class="hl">flat boundary</span> that splits the space into two sides. Its shape depends on how many features the data has.</p>
+  <div class="fig" data-fig="hp"></div>
+  <div class="card on" style="margin-top:14px;padding:14px 20px;flex-direction:row;align-items:center;gap:22px">
+    <div class="tag" style="color:#A86F00;white-space:nowrap">4+ features</div>
+    <p style="font-size:17px;line-height:1.5">We can no longer draw it, but the idea is the same: a flat boundary with <b>one dimension less</b> than the data. That general boundary is called a <b>hyperplane</b>.</p>
+  </div>
+</section>
+<aside class="notes">Build the idea up one dimension at a time. With one feature, such as exam score, the boundary is a single cut point on a number line. With two features it is a straight line on a flat graph. With three features it is a flat sheet inside a 3D box. With more features we cannot picture it, but mathematically it is the same thing: a flat boundary with one dimension less than the data. "Hyper" just means "in more dimensions". Real datasets have many features, so SVM almost always works with a hyperplane.</aside></div>
+
+<!-- 15 SUPPORT VECTORS -->
+<div class="frame"><section class="slide dark" style="display:grid;grid-template-columns:600px 1fr;gap:48px;align-items:center">
+  <div class="fig" data-fig="sv"></div>
+  <div style="display:flex;flex-direction:column;gap:18px">
+    <div class="kicker">Part 2 · SVM concepts</div>
+    <h2>The widest street</h2>
+    <ul class="dots">
+      <li>The <span class="hl">margin</span> is the empty street between the two classes.</li>
+      <li>The points touching the edges of the street are the <span class="hl">support vectors</span>.</li>
+      <li>SVM puts the boundary in the middle of the <b>widest possible</b> street.</li>
+      <li>Move or delete any other point: the boundary does not change. Only the support vectors matter.</li>
+    </ul>
+  </div>
+</section>
+<aside class="notes">This is the central idea of SVM. Picture the gold line as the centre of a road and the dashed lines as its kerbs. SVM makes the road as wide as possible without any point standing on it. The circled points touching the kerbs hold the road in place, like supports, hence the name support vectors. A wide street means new points have room to fall on the correct side, which is why SVM generalizes well.</aside></div>
+
+<!-- 16 MARGIN -->
+<div class="frame"><section class="slide light">
+  <div class="head" style="margin-bottom:18px"><div class="kicker">Part 2 · SVM concepts</div><h2>Why the widest margin wins</h2></div>
+  <div class="two even" style="gap:40px">
+    <div class="board"><div class="fig" data-fig="narrow"></div><h3 style="color:var(--mag-d)">Narrow margin</h3><p>The boundary hugs the cyan points. A new cyan point that lands slightly off its group falls on the wrong side and is <b>misclassified</b>.</p></div>
+    <div class="board"><div class="fig" data-fig="wide"></div><h3 style="color:#1a8a4a">Widest margin (SVM)</h3><p>The boundary sits in the middle of the widest gap. The same new point still lands on the <b>correct side</b>. More room for error, so better results on new data.</p></div>
+  </div>
+</section>
+<aside class="notes">Both boundaries classify every training point correctly. Now a new cyan point arrives, the hollow circle, slightly closer to the magenta group than the other cyan points. With the narrow margin it crosses the line and is misclassified. With the widest margin it is still on the correct side. This is the whole idea behind SVM: leave as much safety room as possible on both sides, because new data never lands exactly where the training data did.</aside></div>
+
+<!-- 17b HARD MARGIN -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 2 · SVM concepts</div><h2>Hard margin: the hyperplane and two margin planes</h2></div>
+  <div class="two">
+    <div class="col"><div class="fig" data-fig="hard"></div></div>
+    <div class="col" style="padding-top:6px">
+      <ol class="steps tight">
+        <li>The <b>hyperplane</b> (gold line) is the decision boundary in the middle of the road.</li>
+        <li>Two <b>margin planes</b> (dashed lines) run parallel to it, one on each side. They are the edges of the road.</li>
+        <li>Each margin plane passes through the nearest points of one class. Those points are the <b>support vectors</b>.</li>
+        <li><b>Hard margin rule:</b> no training point may sit between the two margin planes, and every point must be on its own side.</li>
+        <li>SVM pushes the two margin planes <b>as far apart as possible</b> while keeping that rule. The hyperplane sits exactly halfway.</li>
+        <li>Limit: this only works when the classes are <b>perfectly separable</b>. One overlapping point makes it impossible.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+<aside class="notes">Name the three parallel lines clearly, because students mix them up. The gold line is the hyperplane, the boundary that makes predictions. The two dashed lines are the margin planes, also called the positive and negative margin boundaries. They are the kerbs of the road and each one touches the closest point or points of its class: the support vectors. A hard-margin SVM insists that the space between the margin planes is completely empty. That is clean in theory, but if even one point of one class sits among the other class, no empty road exists. That is why we need the soft margin on the next slide.</aside></div>
+
+<!-- 18 SOFT MARGIN -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 2 · SVM concepts</div><h2>Soft margin: allowing some mistakes</h2></div>
+  <div class="two">
+    <div class="col"><div class="fig" data-fig="soft2"></div></div>
+    <div class="col" style="padding-top:6px">
+      <ol class="steps">
+        <li>Real data is messy: classes overlap and there are outliers.</li>
+        <li><b>Hard margin:</b> no point may cross the margin planes. With overlapping data, no such hyperplane exists.</li>
+        <li><b>Soft margin:</b> allow a few points <b>between the margin planes</b>, or even on the <b>wrong side</b> of the hyperplane.</li>
+        <li>Every such violation adds a <b>penalty</b>.</li>
+        <li>SVM now balances two goals: a <span class="hl">wide street</span> and <span class="hl">few violations</span>.</li>
+        <li>The <b>C</b> parameter sets how big the penalty is. That is the next slide.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+<aside class="notes">Point to the two labelled points. The cyan point inside the street is still classified correctly, but it is too close to the boundary. The magenta point is on the cyan side, so it is misclassified. A hard-margin SVM would have no valid answer for this data. A soft-margin SVM accepts these violations but pays a penalty for each one. In practice every SVM in scikit-learn is a soft-margin SVM.</aside></div>
+
+<!-- 18b HARD VS SOFT -->
+<div class="frame"><section class="slide light">
+  <div class="head" style="margin-bottom:18px"><div class="kicker">Part 2 · SVM concepts</div><h2>Hard margin vs soft margin</h2></div>
+  <div class="two" style="grid-template-columns:1fr 400px;gap:36px">
+    <div class="col">
+      <table style="font-size:16.5px">
+        <thead><tr><th></th><th>Hard margin</th><th>Soft margin</th></tr></thead>
+        <tbody>
+          <tr><td><b>Points between the margin planes</b></td><td>Not allowed</td><td>Allowed, with a penalty</td></tr>
+          <tr><td><b>Training points on the wrong side</b></td><td>Not allowed</td><td>Allowed, with a penalty</td></tr>
+          <tr><td><b>Works on</b></td><td>Perfectly separable data only</td><td>Any data, including overlap</td></tr>
+          <tr><td><b>Outliers</b></td><td>One outlier can ruin it</td><td>Handles them</td></tr>
+          <tr><td><b>Risk</b></td><td>Overfitting to every point</td><td>Too loose if C is very small</td></tr>
+          <tr><td><b>In scikit-learn</b></td><td>Like a very large C</td><td>The default (C = 1)</td></tr>
+        </tbody>
+      </table>
+      <p style="font-size:18px;line-height:1.5;margin-top:6px">Real data is almost never perfectly separable, so in practice <span class="hl">every SVM is a soft-margin SVM</span>. The C parameter decides how soft.</p>
+    </div>
+    <div class="col" style="gap:10px">
+      <div class="board"><div class="tag">Hard margin · clean data</div><div class="fig" data-fig="hardmini"></div></div>
+      <div class="board"><div class="tag">Soft margin · messy data</div><div class="fig" data-fig="softmini"></div></div>
+    </div>
+  </div>
+</section>
+<aside class="notes">This slide puts the two side by side. The hard margin is strict: nothing between the margin planes and no mistakes, which only works on perfectly clean data. The soft margin allows some points inside the road or even on the wrong side, but each one costs a penalty. scikit-learn always uses a soft margin; setting C very large makes it behave almost like a hard margin, which is why a large C overfits. That leads straight into the next slide on C.</aside></div>
+
+<!-- 19 EFFECT OF C -->
+<div class="frame"><section class="slide split has-strip">
+  <div class="half light">
+    <div><div class="kicker">Part 2 · The C parameter</div><h2>Small C</h2></div>
+    <div class="fig" data-fig="csmall"></div>
+    <p style="font-size:18.5px;line-height:1.5">Mistakes are cheap. A <b>wide street</b> that tolerates some errors. Simpler boundary. Too small → <b>underfitting</b>.</p>
+    <div class="foot" style="left:56px;right:auto"><span>Support Vector Machines</span></div>
+  </div>
+  <div class="half dark">
+    <div><div class="kicker">&nbsp;</div><h2>Large C</h2></div>
+    <div class="fig" data-fig="clarge"></div>
+    <p style="font-size:18.5px;line-height:1.5;color:var(--muted-dark)">Mistakes are expensive. A <b style="color:var(--ink-dark)">narrow street</b> that bends to classify every point, even the outlier. Too large → <b style="color:var(--mag)">overfitting</b>.</p>
+  </div>
+  <div class="strip" style="z-index:2"><b>In simple words:</b> C is how strict the teacher is. A relaxed teacher (small C) forgives a few mistakes. A strict teacher (large C) punishes every one.</div>
+</section>
+<aside class="notes">Same data, one outlier: the magenta point near the middle. With small C the penalty is cheap, so SVM keeps a wide street and accepts that the outlier is misclassified. With large C every mistake is expensive, so SVM tilts the boundary to classify the outlier and the street becomes very narrow. That narrow boundary is likely to fail on new data. Link back to slide 8: C moves the model between underfitting and overfitting, and we choose it with cross-validation. sklearn's default is C = 1.</aside></div>
+
+<!-- 20 KERNEL TRICK -->
+<div class="frame"><section class="slide split">
+  <div class="half light">
+    <div><div class="kicker">Part 2 · Non-linear data</div><h2>The kernel trick</h2></div>
+    <div class="fig" data-fig="k1d"></div>
+    <ol class="steps tight">
+      <li>In 1D the order is <span class="neg">magenta</span>, <span class="pos">cyan</span>, <span class="neg">magenta</span>. No single cut separates them.</li>
+      <li>Create a new feature: the <b>square</b> of each value.</li>
+      <li>Points near 0 stay low. Points far from 0 rise high.</li>
+      <li>Now a <b>straight line</b> separates the two classes.</li>
+      <li>Back in 1D, that straight line becomes <b>two cuts</b>: a non-linear boundary.</li>
+    </ol>
+    <div class="foot" style="left:56px;right:auto"><span>Support Vector Machines</span></div>
+  </div>
+  <div class="half dark">
+    <div><div class="kicker">&nbsp;</div><h2 style="font-size:30px;color:var(--muted-dark)">Lifted with a <span style="color:var(--ink-dark)">new feature</span></h2></div>
+    <div class="fig" data-fig="k2d" style="width:400px;align-self:center"></div>
+    <div class="card" style="gap:6px;padding:14px 18px"><div class="tag" style="color:var(--gold)">In simple words</div><p style="font-size:16.5px;line-height:1.5">If two groups are mixed on a flat table, lift some of them up. Now a flat sheet can slide between them. Looked at from above, that sheet bends around the groups.</p></div>
+  </div>
+</section>
+<aside class="notes">This is the key idea for non-linear data. If the classes cannot be separated, add a feature that makes them separable. Squaring each value lifts the outer magenta points up while the cyan points near zero stay low. In the new space a straight line works. Projected back onto the original line, it becomes two cuts, so the final rule is non-linear: cyan if the value is between about −2 and +2.</aside></div>
+
+<!-- 21 KERNELS -->
+<div class="frame"><section class="slide light">
+  <div class="head" style="margin-bottom:14px"><div class="kicker">Part 2 · Kernels</div><h2>Common kernels</h2></div>
+  <p class="lede" style="font-size:19px;margin-bottom:18px">A kernel lets SVM work in that bigger space automatically, without us creating the new features by hand.</p>
+  <div class="three">
+    <div class="board"><div class="fig" data-fig="klin"></div><h3>Linear</h3><p>A straight boundary. Fast. Good when there are many features, such as text.</p></div>
+    <div class="board"><div class="fig" data-fig="kpoly"></div><h3>Polynomial</h3><p>A curved boundary. The <b>degree</b> setting controls how curvy it can be.</p></div>
+    <div class="board"><div class="fig" data-fig="g2"></div><h3>RBF · sklearn default</h3><p>The most flexible. Measures <b>similarity</b>: nearby points are similar, far points are not. Can wrap around groups.</p></div>
+  </div>
+</section>
+<aside class="notes">Three kernels cover almost every use. Linear: no lifting at all, a straight boundary, ideal for text with thousands of features. Polynomial: curved boundaries, with the degree controlling the curve. RBF: the default in scikit-learn; it compares points by how close they are, so the boundary can wrap around a group of points like the ring on the right. RBF has one extra setting, gamma, which is the next slide.</aside></div>
+
+<!-- 22 GAMMA -->
+<div class="frame"><section class="slide light has-strip">
+  <div class="head" style="margin-bottom:16px"><div class="kicker">Part 2 · The gamma parameter</div><h2>Effect of gamma in the RBF kernel</h2></div>
+  <div class="three">
+    <div class="board"><div class="fig" data-fig="g1"></div><h3>Small gamma</h3><p>Each point's influence reaches far. Very smooth boundary. May <b>underfit</b>.</p></div>
+    <div class="board"><div class="fig" data-fig="g2"></div><h3 style="color:#1a8a4a">Medium gamma</h3><p>Follows the true ring shape. Good fit.</p></div>
+    <div class="board"><div class="fig" data-fig="g3"></div><h3 style="color:var(--mag-d)">Large gamma</h3><p>Influence is tiny. Islands around each training point. <b>Overfits</b>.</p></div>
+  </div>
+  <div class="strip"><b>In simple words:</b> each training point is a lamp. Small gamma = big lamps that light the whole room. Large gamma = tiny torches that light only their own spot.</div>
+</section>
+<aside class="notes">Shaded regions show what the model would predict at each location; these are illustrations of RBF behaviour on the ring data. Small gamma: each point's similarity spreads widely, so the boundary is smooth and broad. Large gamma: similarity drops off almost immediately, so the model draws a small island around every training point. That is memorizing, just like KNN with K=1. Gamma and C interact, so we tune them together with cross-validation, the method from slide 7.</aside></div>
+
+<!-- 22b KEY TERMS -->
+<div class="frame"><section class="slide light">
+  <div class="head" style="margin-bottom:20px"><div class="kicker">Part 2 · Recap</div><h2>SVM key terms at a glance</h2></div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px">
+    <div class="card" style="gap:6px;padding:16px 18px"><h3 style="font-size:18px">Decision boundary</h3><p style="font-size:15px;line-height:1.45">The <b>hyperplane</b>: a point in 1D, a line in 2D, a flat plane in 3D.</p><p class="cap" style="margin:0">Picture: the centre line of the road</p></div>
+    <div class="card" style="gap:6px;padding:16px 18px"><h3 style="font-size:18px">Margin</h3><p style="font-size:15px;line-height:1.45">The gap between the two <b>margin planes</b>, which run parallel to the hyperplane. SVM makes it as wide as possible.</p><p class="cap" style="margin:0">Picture: the width of the road</p></div>
+    <div class="card" style="gap:6px;padding:16px 18px"><h3 style="font-size:18px">Support vectors</h3><p style="font-size:15px;line-height:1.45">The nearest points that touch the margin. They alone decide where the boundary goes.</p><p class="cap" style="margin:0">Picture: houses at the road's edge</p></div>
+    <div class="card" style="gap:6px;padding:16px 18px"><h3 style="font-size:18px">Hard margin</h3><p style="font-size:15px;line-height:1.45">No point may sit between the margin planes. Works only when the classes do not overlap.</p><p class="cap" style="margin:0">Picture: a road with zero exceptions</p></div>
+    <div class="card" style="gap:6px;padding:16px 18px"><h3 style="font-size:18px">Soft margin</h3><p style="font-size:15px;line-height:1.45">A few points may enter the gap or cross it, each with a penalty. Used for real, messy data.</p><p class="cap" style="margin:0">Picture: a few houses built on the road</p></div>
+    <div class="card" style="gap:6px;padding:16px 18px"><h3 style="font-size:18px">C</h3><p style="font-size:15px;line-height:1.45">How strict SVM is about mistakes. Small C forgives, large C punishes every error.</p><p class="cap" style="margin:0">Picture: a relaxed vs a strict teacher</p></div>
+    <div class="card" style="gap:6px;padding:16px 18px"><h3 style="font-size:18px">Kernel</h3><p style="font-size:15px;line-height:1.45">A way to get curved boundaries by looking at the data in a bigger space.</p><p class="cap" style="margin:0">Picture: lifting points so a flat sheet fits between</p></div>
+    <div class="card" style="gap:6px;padding:16px 18px"><h3 style="font-size:18px">Gamma (RBF)</h3><p style="font-size:15px;line-height:1.45">How far each training point's influence reaches. Large gamma means a very short reach.</p><p class="cap" style="margin:0">Picture: big lamps vs tiny torches</p></div>
+  </div>
+</section>
+<aside class="notes">Use this as a quick check before moving to practice. Cover the definitions and ask students to explain each term in their own words using the road picture. If a student can explain margin, support vectors, C and gamma with the road and teacher analogies, they have understood the core of SVM.</aside></div>
+
+<!-- 23 SCALING -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 3 · Practice</div><h2>Feature scaling is required</h2></div>
+  <div class="two even" style="gap:44px">
+    <div class="col">
+      <div class="card"><div class="tag">Before scaling</div>
+        <table><thead><tr><th></th><th>Age</th><th>Salary</th></tr></thead>
+          <tbody><tr><td>Person A</td><td class="num">25</td><td class="num">50,000</td></tr><tr><td>Person B</td><td class="num">45</td><td class="num">52,000</td></tr><tr><td>Difference</td><td class="num">20</td><td class="num">2,000</td></tr></tbody></table>
+        <p style="font-size:17px">The salary gap is 100 times bigger than the age gap, so <b>salary dominates</b> every distance. A 20-year age gap barely counts.</p></div>
+      <p style="font-size:18px;line-height:1.5">SVM depends on distances: the street around the boundary and the RBF similarity are both measured in distances.</p>
+    </div>
+    <div class="col" style="gap:14px">
+      <h3>What StandardScaler does</h3>
+      <ol class="steps">
+        <li>Shifts each feature so its average becomes 0.</li>
+        <li>Rescales each feature so they all have the same spread.</li>
+        <li>Now age and salary are on comparable scales, and both count.</li>
+        <li>Fit the scaler on the <b>training data only</b>, then apply it to the test data. A <code>Pipeline</code> does this for you.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+<aside class="notes">Students met this with KNN, which is also distance-based. Without scaling, the feature with the largest units decides everything, so the model effectively ignores age. StandardScaler puts every feature on the same scale. Step 4 links back to splitting: if the scaler learns from the whole dataset, test-set information leaks into training. A Pipeline fits the scaler inside each training fold automatically.</aside></div>
+
+<!-- 24 CODE -->
+<div class="frame"><section class="slide light">
+  <div class="head" style="margin-bottom:20px"><div class="kicker">Part 3 · Practice</div><h2>SVM in scikit-learn</h2></div>
+  <div class="two" style="grid-template-columns:720px 1fr;gap:36px">
+<pre style="font-size:14px;line-height:1.45;padding:16px 20px"><span class="k">from</span> sklearn.model_selection <span class="k">import</span> train_test_split, GridSearchCV
+<span class="k">from</span> sklearn.pipeline <span class="k">import</span> make_pipeline
+<span class="k">from</span> sklearn.preprocessing <span class="k">import</span> StandardScaler
+<span class="k">from</span> sklearn.svm <span class="k">import</span> SVC
+
+<span class="c"># 1. stratified hold-out split</span>
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=<span class="n">0.2</span>, stratify=y, random_state=<span class="n">42</span>)
+
+<span class="c"># 2. scaling + SVM in one pipeline (no leakage)</span>
+pipe = make_pipeline(StandardScaler(), SVC(kernel=<span class="s">"rbf"</span>))
+
+<span class="c"># 3. tune C and gamma with 5-fold CV</span>
+params = {<span class="s">"svc__C"</span>:     [<span class="n">0.1</span>, <span class="n">1</span>, <span class="n">10</span>, <span class="n">100</span>],
+          <span class="s">"svc__gamma"</span>: [<span class="n">0.001</span>, <span class="n">0.01</span>, <span class="n">0.1</span>, <span class="n">1</span>]}
+grid = GridSearchCV(pipe, params, cv=<span class="n">5</span>)
+grid.fit(X_train, y_train)
+
+<span class="c"># 4. final score on the untouched test set</span>
+print(grid.best_params_)
+print(grid.score(X_test, y_test))</pre>
+    <div class="col" style="gap:14px">
+      <div class="card" style="padding:14px 18px"><div class="tag">Step 1 · slide 6</div><p style="font-size:16.5px">Stratified split keeps the class ratio in the test set.</p></div>
+      <div class="card" style="padding:14px 18px"><div class="tag">Step 2 · slide 26</div><p style="font-size:16.5px">The scaler is fitted on training folds only.</p></div>
+      <div class="card" style="padding:14px 18px"><div class="tag">Step 3 · slides 7, 21, 24</div><p style="font-size:16.5px">16 combinations of C and gamma, each scored with K-Fold.</p></div>
+      <div class="card" style="padding:14px 18px"><div class="tag">Step 4 · slide 5</div><p style="font-size:16.5px">The test set is used once, at the very end.</p></div>
+    </div>
+  </div>
+</section>
+<aside class="notes">This code ties the whole lecture together. Point out the double underscore: svc__C means "parameter C of the step named svc" inside the pipeline. GridSearchCV tries all 16 combinations of C and gamma, scores each with 5-fold cross-validation on the training set, then refits the best one. For the lab, students can run this on the breast cancer dataset (sklearn.datasets.load_breast_cancer) and compare the score with Logistic Regression and KNN.</aside></div>
+
+<!-- 24b USES -->
+<div class="frame"><section class="slide light">
+  <div class="head" style="margin-bottom:20px"><div class="kicker">Part 3 · Practice</div><h2>Where is SVM used?</h2></div>
+  <div class="three" style="gap:18px">
+    <div class="card" style="gap:8px"><div class="tag">Text</div><h3>Email spam filter</h3><p style="font-size:16px;line-height:1.45"><b>Features:</b> how often each word appears.<br><b>Classes:</b> spam / not spam.</p></div>
+    <div class="card" style="gap:8px"><div class="tag">Text</div><h3>Review sentiment</h3><p style="font-size:16px;line-height:1.45"><b>Features:</b> words in a product review.<br><b>Classes:</b> positive / negative.</p></div>
+    <div class="card on" style="gap:8px"><div class="tag">Health · today's lab</div><h3>Tumour diagnosis</h3><p style="font-size:16px;line-height:1.45"><b>Features:</b> cell size, shape, texture.<br><b>Classes:</b> benign / malignant.</p></div>
+    <div class="card" style="gap:8px"><div class="tag">Images</div><h3>Handwritten digits</h3><p style="font-size:16px;line-height:1.45"><b>Features:</b> pixel brightness values.<br><b>Classes:</b> digits 0 to 9.</p></div>
+    <div class="card" style="gap:8px"><div class="tag">Images</div><h3>Face detection</h3><p style="font-size:16px;line-height:1.45"><b>Features:</b> patterns in a small image patch.<br><b>Classes:</b> face / not face.</p></div>
+    <div class="card" style="gap:8px"><div class="tag">Biology</div><h3>Gene analysis</h3><p style="font-size:16px;line-height:1.45"><b>Features:</b> thousands of gene readings.<br><b>Classes:</b> disease type.</p></div>
+  </div>
+  <p class="lede" style="margin-top:20px;font-size:18px">Common thread: <span class="hl">many features</span> and a clear yes/no style question. For more than two classes (like digits), sklearn combines several two-class SVMs automatically.</p>
+</section>
+<aside class="notes">Connect SVM to things students use every day. Spam filters and sentiment analysis are text problems with thousands of word features, where linear SVMs were the standard for years. The tumour example is the breast cancer dataset students will use in the lab. SVM is a two-class method at heart; for digits 0 to 9, scikit-learn's SVC trains one SVM for every pair of classes and lets them vote, so students do not need to do anything special.</aside></div>
+
+<!-- 25 WHEN TO USE -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 3 · Practice</div><h2>When to use SVM</h2></div>
+  <div class="two even" style="gap:28px">
+    <div class="card"><div class="tag" style="color:#1a8a4a">Use SVM when</div>
+      <ul class="dots" style="font-size:18px"><li>Small to medium data (up to tens of thousands of rows)</li><li>Many features: text, genes, image features</li><li>Classes have a clear gap between them</li><li>Boundary is non-linear: use the RBF kernel</li><li>You want strong accuracy with few hyperparameters</li></ul></div>
+    <div class="card"><div class="tag" style="color:var(--mag-d)">Avoid SVM when</div>
+      <ul class="dots" style="font-size:18px"><li>Very large data (100k+ rows): training gets slow</li><li>You need probabilities (SVC gives them only with an extra, slower step)</li><li>You need an easily explained model</li><li>Classes overlap heavily, with lots of noise</li></ul></div>
+  </div>
+  <table style="margin-top:22px;font-size:16px">
+    <thead><tr><th>Compare</th><th>Logistic Regression</th><th>KNN</th><th>SVM</th></tr></thead>
+    <tbody><tr><td><b>Boundary</b></td><td>Linear</td><td>Any shape, from neighbours</td><td>Max margin; non-linear with kernels</td></tr>
+    <tr><td><b>Main setting</b></td><td>Regularization C</td><td>K</td><td>C, kernel, gamma</td></tr>
+    <tr><td><b>Needs scaling</b></td><td>Recommended</td><td>Required</td><td>Required</td></tr></tbody>
+  </table>
+</section>
+<aside class="notes">SVM shines on medium-sized data with many features, which is why it was the standard for text classification for years. Its weakness is speed on very large datasets, since training time grows faster than linearly with the number of rows. For probabilities, Logistic Regression is the natural choice. The comparison table places SVM beside the two algorithms students already know.</aside></div>
+
+<!-- 26 SUMMARY -->
+<div class="frame"><section class="slide dark" style="display:grid;grid-template-columns:1fr 480px;gap:48px;align-items:center">
+  <div style="display:flex;flex-direction:column;gap:18px">
+    <div class="kicker">Summary</div>
+    <h2 style="font-size:46px">Five things to remember</h2>
+    <ol class="steps" style="gap:12px">
+      <li style="font-size:19px">Split data before training. Use stratified, K-Fold or time-based splits when the data calls for it.</li>
+      <li style="font-size:19px">SVM picks the boundary with the <span class="hl">widest margin</span>. Only the support vectors decide it.</li>
+      <li style="font-size:19px">Soft margin allows some mistakes. <b>C</b> sets how strict SVM is.</li>
+      <li style="font-size:19px">Kernels give curved boundaries. <b>Gamma</b> sets how flexible the RBF kernel is.</li>
+      <li style="font-size:19px">Always scale features, and tune C and gamma with cross-validation.</li>
+    </ol>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:16px;align-items:center">
+    <div class="fig" data-fig="end" style="width:100%"></div>
+    <div style="font-family:var(--display);font-size:44px;font-weight:800">Questions?</div>
+  </div>
+</section>
+<aside class="notes">Recap the five points and open the floor. Suggested homework: run the code from the scikit-learn slide on the breast cancer dataset, try the linear and RBF kernels, and report the best C and gamma with the test score. The next lecture can continue with Decision Trees and Random Forests.</aside></div>
+
+</main>
+
+<div class="notepanel" id="notepanel" hidden><b>Speaker notes</b><div id="notetext"></div></div>
+<div class="ui"><span id="count" hidden></span><button id="prev" aria-label="Previous slide">←</button><button id="next" aria-label="Next slide">→</button><button id="nbtn" title="Speaker notes (N)">Notes</button><button id="fbtn" title="Fullscreen (F)">Full</button></div>
+
+<script>
+/* ---------- helpers ---------- */
+let UID=0;
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function PAL(th){return th==='dark'
+ ?{pos:'#22D3EE',neg:'#F25F8B',gold:'#FFC04D',ink:'#E8ECFF',muted:'#9AA3D4',grid:'rgba(154,163,212,.14)',frame:'rgba(154,163,212,.3)',band:'rgba(255,192,77,.14)',cand:'#B4BBE3',fs:'.10'}
+ :{pos:'#0E8FAB',neg:'#D03A6A',gold:'#E0A100',ink:'#141A3A',muted:'#5B6390',grid:'rgba(20,26,58,.07)',frame:'rgba(20,26,58,.22)',band:'rgba(224,161,0,.15)',cand:'#8C93B5',fs:'.08'}}
+function clipPoly(poly,f){const out=[];for(let i=0;i<poly.length;i++){const c=poly[i],p=poly[(i+poly.length-1)%poly.length],fc=f(c),fp=f(p);
+  const X=()=>{const t=fp/(fp-fc);return[p[0]+t*(c[0]-p[0]),p[1]+t*(c[1]-p[1])]};
+  if(fc>=0){if(fp<0)out.push(X());out.push(c)}else if(fp>=0)out.push(X())}return out}
+function lineSeg(a,b,c,[x0,x1,y0,y1]){const P=[],e=1e-9;const add=(x,y)=>{if(x>=x0-e&&x<=x1+e&&y>=y0-e&&y<=y1+e&&!P.some(p=>Math.hypot(p[0]-x,p[1]-y)<1e-6))P.push([x,y])};
+  if(b!==0){add(x0,(c-a*x0)/b);add(x1,(c-a*x1)/b)}if(a!==0){add((c-b*y0)/a,y0);add((c-b*y1)/a,y1)}
+  if(P.length<2)return null;let best=[P[0],P[1]],d=0;for(const p of P)for(const q of P){const dd=Math.hypot(p[0]-q[0],p[1]-q[1]);if(dd>d){d=dd;best=[p,q]}}return best}
+
+function scene(o){
+  const th=o.theme||'light',t=PAL(th),w=o.w||520,h=o.h||400,pad=o.pad??26,[x0,x1,y0,y1]=o.dom||[0,10,0,10];
+  const sx=x=>pad+(x-x0)/(x1-x0)*(w-2*pad), sy=y=>h-pad-(y-y0)/(y1-y0)*(h-2*pad);
+  const id='f'+(++UID), r=o.r||7;
+  const col=k=>({pos:t.pos,neg:t.neg,gold:t.gold,ink:t.ink,muted:t.muted}[k]||k);
+  let s=`<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" role="img"><defs>
+   <filter id="${id}g" filterUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}"><feGaussianBlur stdDeviation="${th==='dark'?4:0.01}" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+  for(const k of ['gold','ink','pos','neg','muted'])s+=`<marker id="${id}${k}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="${col(k)}"/></marker>`;
+  s+=`</defs>`;
+  const box=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]], poly=P=>P.map(p=>sx(p[0]).toFixed(1)+','+sy(p[1]).toFixed(1)).join(' ');
+  if(o.grid!==false){const gs=o.gstep||1;for(let x=Math.ceil(x0/gs)*gs;x<=x1+1e-9;x+=gs)s+=`<line x1="${sx(x)}" y1="${sy(y0)}" x2="${sx(x)}" y2="${sy(y1)}" stroke="${t.grid}"/>`;
+    for(let y=Math.ceil(y0/gs)*gs;y<=y1+1e-9;y+=gs)s+=`<line x1="${sx(x0)}" y1="${sy(y)}" x2="${sx(x1)}" y2="${sy(y)}" stroke="${t.grid}"/>`}
+  if(o.field){const n=o.field.n||48,dx=(x1-x0)/n,dy=(y1-y0)/n,cw=(w-2*pad)/n,chh=(h-2*pad)/n;
+    for(let i=0;i<n;i++)for(let j=0;j<n;j++){const v=o.field.f(x0+(i+.5)*dx,y0+(j+.5)*dy);if(Math.abs(v)<(o.field.eps||0))continue;
+      s+=`<rect x="${(pad+i*cw).toFixed(1)}" y="${(h-pad-(j+1)*chh).toFixed(1)}" width="${(cw+.6).toFixed(1)}" height="${(chh+.6).toFixed(1)}" fill="${v>0?t.pos:t.neg}" opacity="0.22"/>`}}
+  if(o.shade){const{a,b,c}=o.shade;s+=`<polygon points="${poly(clipPoly(box,p=>a*p[0]+b*p[1]-c))}" fill="${t.pos}" opacity="${t.fs}"/><polygon points="${poly(clipPoly(box,p=>c-a*p[0]-b*p[1]))}" fill="${t.neg}" opacity="${t.fs}"/>`}
+  if(o.band){const{a,b,lo,hi}=o.band;s+=`<polygon points="${poly(clipPoly(clipPoly(box,p=>a*p[0]+b*p[1]-lo),p=>hi-a*p[0]-b*p[1]))}" fill="${t.band}"/>`}
+  s+=`<rect x="${pad}" y="${pad}" width="${w-2*pad}" height="${h-2*pad}" fill="none" stroke="${t.frame}"/>`;
+  if(o.axes){const fs=12;for(let x=Math.ceil(x0);x<=x1;x++)s+=`<text x="${sx(x)}" y="${sy(y0)+16}" font-size="${fs}" text-anchor="middle" fill="${t.muted}">${x}</text>`;
+    for(let y=Math.ceil(y0);y<=y1;y++)if(y!==y0||x0!==0)s+=`<text x="${sx(x0)-7}" y="${sy(y)+4}" font-size="${fs}" text-anchor="end" fill="${t.muted}">${y}</text>`;
+    if(o.xl)s+=`<text x="${sx(x1)}" y="${sy(y0)-8}" font-size="14" text-anchor="end" fill="${t.muted}" font-style="italic">${o.xl}</text>`;
+    if(o.yl)s+=`<text x="${sx(x0)+8}" y="${sy(y1)+16}" font-size="14" fill="${t.muted}" font-style="italic">${o.yl}</text>`}
+  if(o.extraBack)s+=o.extraBack(sx,sy,t);
+  for(const L of o.lines||[]){const seg=lineSeg(L.a,L.b,L.c,[x0,x1,y0,y1]);if(!seg)continue;const[p,q]=seg;
+    const st=L.k==='gold'?`stroke="${t.gold}" stroke-width="3.5" filter="url(#${id}g)"`:L.k==='edge'?`stroke="${t.gold}" stroke-width="1.7" stroke-dasharray="8 6"`:`stroke="${L.col?col(L.col):t.cand}" stroke-width="2.2" stroke-dasharray="5 6"`;
+    s+=`<line x1="${sx(p[0]).toFixed(1)}" y1="${sy(p[1]).toFixed(1)}" x2="${sx(q[0]).toFixed(1)}" y2="${sy(q[1]).toFixed(1)}" ${st} stroke-linecap="round"/>`;
+    if(L.label){let lx=L.lx,ly;if(L.b!==0)ly=(L.c-L.a*lx)/L.b;else{ly=L.lx;lx=L.c/L.a}
+      let ang=Math.atan2(sy(q[1])-sy(p[1]),sx(q[0])-sx(p[0]))*180/Math.PI;if(ang>90)ang-=180;if(ang<-90)ang+=180;
+      s+=`<text transform="translate(${sx(lx).toFixed(1)},${sy(ly).toFixed(1)}) rotate(${ang.toFixed(1)})" dy="${L.dy||-9}" font-size="${L.fs||14}" text-anchor="middle" fill="${L.k==='cand'?t.ink:(th==='dark'?t.gold:'#A86F00')}" font-family="${L.mono?'JetBrains Mono,monospace':'STIX Two Text,Cambria Math,serif'}" font-weight="${L.k==='cand'?700:400}">${L.label}</text>`}}
+  for(const d of o.dashed||[])s+=`<line x1="${sx(d.from[0])}" y1="${sy(d.from[1])}" x2="${sx(d.to[0])}" y2="${sy(d.to[1])}" stroke="${col(d.col||'ink')}" stroke-width="1.8" stroke-dasharray="5 5"/>`;
+  for(const A of o.arrows||[]){s+=`<line x1="${sx(A.from[0])}" y1="${sy(A.from[1])}" x2="${sx(A.to[0])}" y2="${sy(A.to[1])}" stroke="${col(A.col)}" stroke-width="${A.sw||3}" marker-end="url(#${id}${A.col})" ${A.both?`marker-start="url(#${id}${A.col})"`:''}/>`}
+  for(const p of o.pts||[]){const[x,y,c]=p;if(c==='?'){s+=`<circle cx="${sx(x)}" cy="${sy(y)}" r="${r+3}" fill="none" stroke="${t.ink}" stroke-width="2" stroke-dasharray="3 3"/><text x="${sx(x)}" y="${sy(y)+5}" font-size="14" font-weight="700" text-anchor="middle" fill="${t.ink}">?</text>`;continue}
+    s+=`<circle cx="${sx(x).toFixed(1)}" cy="${sy(y).toFixed(1)}" r="${r}" fill="${c==='+'?t.pos:t.neg}" ${th==='dark'?`filter="url(#${id}g)"`:'stroke="#fff" stroke-width="1.5"'}/>`;
+    if(p[3]==='sv')s+=`<circle cx="${sx(x).toFixed(1)}" cy="${sy(y).toFixed(1)}" r="${r+6}" fill="none" stroke="${t.ink}" stroke-width="1.8"/>`}
+  for(const T of o.texts||[])s+=`<text x="${sx(T.x)+(T.dx||0)}" y="${sy(T.y)+(T.dy||0)}" font-size="${T.fs||14}" text-anchor="${T.anchor||'start'}" fill="${col(T.col||'ink')}" font-family="${T.serif?'STIX Two Text,Cambria Math,serif':'JetBrains Mono,monospace'}" font-weight="${T.bold?700:400}" font-style="${T.it?'italic':'normal'}" ${T.halo?`stroke="${th==='dark'?'#0B1029':'#F7F9FC'}" stroke-width="5" paint-order="stroke" stroke-linejoin="round"`:''}>${T.t}</text>`;
+  if(o.extra)s+=o.extra(sx,sy,t);
+  return s+'</svg>'}
+
+/* ---------- data ---------- */
+const POS=[[7,5,'+','sv'],[5,7,'+','sv'],[8,7,'+'],[7,8.2,'+'],[9,5.5,'+'],[6,9,'+'],[9,8,'+'],[8.2,9.4,'+'],[9.5,3.6,'+'],[6.6,6.6,'+']];
+const NEG=[[3,5,'-','sv'],[5,3,'-','sv'],[2,3,'-'],[3.2,1.8,'-'],[1,4,'-'],[4,1,'-'],[1.6,1.2,'-'],[0.8,6,'-'],[1.8,5.6,'-'],[5.8,1.2,'-']];
+const SEP=[...POS,...NEG];
+const plain=SEP.map(p=>[p[0],p[1],p[2]]);
+const MAIN={a:1,b:1,c:10}, BAND={a:1,b:1,lo:8,hi:12};
+const r=rng(7),RP=[],RN=[];
+for(let i=0;i<14;i++){const rr=1.5*Math.sqrt(r()),a=r()*6.2832;RP.push([5+rr*Math.cos(a),5+rr*Math.sin(a),'+'])}
+for(let i=0;i<24;i++){const rr=2.9+1.2*r(),a=r()*6.2832;RN.push([5+rr*Math.cos(a),5+rr*Math.sin(a),'-'])}
+const RING=[...RP,...RN];
+function rbfField(g){return(x,y)=>{let p=0,n=0;for(const q of RP)p+=Math.exp(-g*((x-q[0])**2+(y-q[1])**2));for(const q of RN)n+=Math.exp(-g*((x-q[0])**2+(y-q[1])**2));return p/RP.length-n/RN.length}}
+
+/* split rows */
+function rows(R,o){o=o||{};const C={T:'#0E8FAB',S:'#E0A100',V:'#7C6CF0',I:'#D5DAE8',A:'#0E8FAB',B:'#D03A6A'};const lw=o.lw??0,w=o.w||360,cells=R[0].length,cw=(w-lw)/cells,rh=o.rh||20,g=6;
+  const h=R.length*(rh+g)+(o.cap?22:0);let s=`<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">`;
+  R.forEach((row,i)=>{const y=i*(rh+g);if(lw)s+=`<text x="0" y="${y+rh/2+4}" font-size="11.5" font-family="JetBrains Mono,monospace" fill="#5B6390">${o.label(i)}</text>`;
+    [...row].forEach((c,j)=>{s+=`<rect x="${lw+j*cw+1}" y="${y}" width="${cw-2}" height="${rh}" rx="3" fill="${C[c]}" ${o.dim&&o.dim(i,j)?'opacity=".45"':''}/>`})});
+  if(o.cap)s+=`<text x="${lw}" y="${h-5}" font-size="11.5" font-family="JetBrains Mono,monospace" fill="#5B6390">${o.cap}</text>`;
+  return s+'</svg>'}
+
+/* regression panels */
+function fitPanel(kind){const w=340,h=230,pad=16,rr=rng(3),X=[],Y=[];const f=x=>5+2.2*Math.sin(0.7*x);
+  for(let x=0.5;x<=9.6;x+=0.75){X.push(x);Y.push(f(x)+(rr()-.5)*1.5)}
+  const sx=x=>pad+x/10*(w-2*pad),sy=y=>h-pad-(y-1)/8*(h-2*pad);
+  let s=`<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg"><rect x="${pad}" y="${pad}" width="${w-2*pad}" height="${h-2*pad}" fill="#fff" stroke="rgba(20,26,58,.18)" rx="6"/>`;
+  let path='';
+  if(kind==='under'){const n=X.length,mx=X.reduce((a,b)=>a+b)/n,my=Y.reduce((a,b)=>a+b)/n;let sxy=0,sxx=0;X.forEach((x,i)=>{sxy+=(x-mx)*(Y[i]-my);sxx+=(x-mx)**2});const m=sxy/sxx,c=my-m*mx;path=`M${sx(0.2)} ${sy(m*.2+c)} L${sx(9.8)} ${sy(m*9.8+c)}`}
+  else if(kind==='good'){for(let x=0.2;x<=9.81;x+=0.1)path+=(path?'L':'M')+sx(x).toFixed(1)+' '+sy(f(x)).toFixed(1)}
+  else{const P=X.map((x,i)=>[sx(x),sy(Y[i])]);path=`M${P[0][0]} ${P[0][1]}`;for(let i=0;i<P.length-1;i++){const p0=P[i-1]||P[i],p1=P[i],p2=P[i+1],p3=P[i+2]||p2;
+    const c1=[p1[0]+(p2[0]-p0[0])/6*1.6,p1[1]+(p2[1]-p0[1])/6*1.6],c2=[p2[0]-(p3[0]-p1[0])/6*1.6,p2[1]-(p3[1]-p1[1])/6*1.6];path+=` C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`}}
+  const colr=kind==='good'?'#1a8a4a':kind==='over'?'#D03A6A':'#E0A100';
+  s+=`<path d="${path}" fill="none" stroke="${colr}" stroke-width="3" stroke-linecap="round"/>`;
+  X.forEach((x,i)=>s+=`<circle cx="${sx(x).toFixed(1)}" cy="${sy(Y[i]).toFixed(1)}" r="5" fill="#0E8FAB" stroke="#fff" stroke-width="1.2"/>`);
+  return s+'</svg>'}
+
+/* ---------- figures ---------- */
+const FIG={
+ title:()=>scene({theme:'dark',w:560,h:460,pts:SEP,lines:[{...MAIN,k:'gold'},{a:1,b:1,c:8,k:'edge'},{a:1,b:1,c:12,k:'edge'}],band:BAND,grid:true}),
+ end:()=>scene({theme:'dark',w:480,h:340,pts:SEP,lines:[{...MAIN,k:'gold'},{a:1,b:1,c:8,k:'edge'},{a:1,b:1,c:12,k:'edge'}],band:BAND,r:6}),
+ split:()=>`<svg viewBox="0 0 620 230" xmlns="http://www.w3.org/2000/svg" font-family="JetBrains Mono,monospace">
+   <text x="0" y="16" font-size="13" fill="#5B6390">full dataset</text>
+   <rect x="0" y="26" width="170" height="190" rx="8" fill="#D5DAE8"/><text x="85" y="126" font-size="16" text-anchor="middle" fill="#141A3A">X features</text>
+   <rect x="178" y="26" width="46" height="190" rx="8" fill="#D5DAE8"/><text x="201" y="126" font-size="16" text-anchor="middle" fill="#141A3A">y</text>
+   <path d="M238 121 H300" stroke="#5B6390" stroke-width="2"/><path d="M304 121 l-10 -6 v12z" fill="#5B6390"/>
+   <text x="270" y="108" font-size="11" text-anchor="middle" fill="#5B6390">shuffle</text><text x="270" y="141" font-size="11" text-anchor="middle" fill="#5B6390">split</text>
+   <rect x="318" y="26" width="170" height="146" rx="8" fill="#0E8FAB"/><text x="403" y="104" font-size="15" text-anchor="middle" fill="#fff">X_train · 80%</text>
+   <rect x="496" y="26" width="58" height="146" rx="8" fill="#0E8FAB"/><text x="525" y="104" font-size="12" text-anchor="middle" fill="#fff">y_train</text>
+   <rect x="318" y="180" width="170" height="36" rx="8" fill="#E0A100"/><text x="403" y="203" font-size="13" text-anchor="middle" fill="#141A3A">X_test · 20%</text>
+   <rect x="496" y="180" width="58" height="36" rx="8" fill="#E0A100"/><text x="525" y="203" font-size="11" text-anchor="middle" fill="#141A3A">y_test</text>
+   <text x="562" y="104" font-size="11" fill="#5B6390">fit</text><text x="562" y="203" font-size="11" fill="#5B6390">score</text></svg>`,
+ holdout:()=>rows(["TTTTTTTTSS"],{cap:"80% train · 20% test",rh:28}),
+ tvt:()=>rows(["TTTTTTVVSS"],{cap:"60% train · 20% val · 20% test",rh:28}),
+ strat:()=>rows(["AAAAAAAAAAAAAAAAAA","BB"].map(()=>"TTTTTTTTSS"),{lw:56,label:i=>i?'fraud':'normal',rh:16,cap:"each class split 80/20 on its own"}),
+ kfold:()=>rows(["STTTT","TSTTT","TTSTT","TTTST","TTTTS"],{lw:64,label:i=>'round '+(i+1),w:520,rh:18,cap:"k = 5 · score = mean of 5 rounds"}),
+ tss:()=>rows(["TTSIIIII","TTTSIIII","TTTTSIII","TTTTTSII","TTTTTTSI"],{lw:64,label:i=>'round '+(i+1),w:520,rh:18,cap:"time →   grey = future, not used yet"}),
+ under:()=>fitPanel('under'), good:()=>fitPanel('good'), over:()=>fitPanel('over'),
+ vecdark:()=>scene({theme:'dark',w:520,h:420,dom:[0,5,0,4],arrows:[{from:[0,0],to:[3,2],col:'pos'},{from:[0,0],to:[1,2],col:'gold'}],
+   texts:[{x:3,y:2,t:'x = (3, 2)',col:'pos',dx:8,dy:-6,fs:18,serif:true,it:true},{x:1,y:2,t:'w = (1, 2)',col:'gold',dx:-10,dy:-10,fs:18,serif:true,it:true,anchor:'middle'},{x:3.6,y:0.6,t:'w·x = 7',col:'ink',fs:22,serif:true,it:true}]}),
+ vec:()=>scene({w:540,h:400,dom:[0,5,0,4],axes:true,xl:'x₁',yl:'x₂',arrows:[{from:[0,0],to:[3,2],col:'pos'},{from:[0,0],to:[1,2],col:'gold'}],
+   texts:[{x:3,y:2,t:'x = (3, 2)',col:'pos',dx:8,dy:-8,fs:18,serif:true,it:true},{x:1,y:2,t:'w = (1, 2)',col:'#A86F00',dx:0,dy:-12,fs:18,serif:true,it:true,anchor:'middle'}]}),
+ dist:()=>scene({w:540,h:440,dom:[0,6,0,5],axes:true,xl:'x₁',yl:'x₂',lines:[{a:3,b:4,c:12,k:'gold',label:'3x₁ + 4x₂ − 12 = 0',lx:1.6,fs:16}],
+   pts:[[4,3,'+']],dashed:[{from:[4,3],to:[2.56,1.08],col:'ink'}],
+   texts:[{x:4,y:3,t:'(4, 3)',dx:12,dy:-8,fs:15},{x:3.35,y:2.0,t:'distance = 2.4',dx:10,fs:15,bold:true}],
+   extra:(sx,sy)=>{const fx=2.56,fy=1.08,ux=.6,uy=.8,vx=-.8,vy=.6,k=.22;return `<path d="M${sx(fx+ux*k)} ${sy(fy+uy*k)} L${sx(fx+ux*k+vx*k)} ${sy(fy+uy*k+vy*k)} L${sx(fx+vx*k)} ${sy(fy+vy*k)}" fill="none" stroke="#141A3A" stroke-width="1.3"/>`}}),
+ sepyes:()=>scene({w:520,h:330,pts:plain,lines:[{...MAIN,k:'gold'}],r:6}),
+ sepno:()=>scene({w:520,h:330,pts:RING,r:6,lines:[{a:1,b:0.15,c:5.4,k:'cand',col:'muted'},{a:0.2,b:1,c:6.6,k:'cand',col:'muted'}],texts:[{x:5,y:0.35,t:'no straight line works',anchor:'middle',col:'muted',fs:13}]}),
+ hook:()=>scene({theme:'dark',w:580,h:460,pts:plain,lines:[{a:0.6,b:1,c:7.9,k:'cand',label:'A',lx:0.7,dy:-10,fs:20,mono:true},{a:1,b:0.6,c:7.9,k:'cand',label:'B',lx:7.4,dy:-10,fs:20,mono:true},{a:1,b:1,c:11.3,k:'cand',label:'C',lx:2.2,dy:-10,fs:20,mono:true}]}),
+ hyper:()=>scene({w:540,h:440,pts:[...plain,[7.5,3.5,'?']],shade:MAIN,lines:[{...MAIN,k:'gold',label:'w·x + b = 0',lx:1.6,fs:17}],
+   arrows:[{from:[2.5,7.5],to:[3.6,8.6],col:'ink',sw:2.5}],texts:[{x:3.05,y:8.05,t:'w',serif:true,it:true,fs:20,dx:-20,dy:0,bold:true},{x:7.5,y:3.5,t:'new point',dx:0,dy:30,fs:13,anchor:'middle',halo:true},{x:5.3,y:9.4,t:'class +1',anchor:'end',col:'pos',dy:5,fs:13},{x:0.4,y:0.4,t:'class −1',col:'neg',dy:-4,fs:13}]}),
+ sv:()=>scene({theme:'dark',w:600,h:480,pts:SEP,band:BAND,lines:[{...MAIN,k:'gold'},{a:1,b:1,c:8,k:'edge'},{a:1,b:1,c:12,k:'edge'}],
+   texts:[{x:7,y:5,t:'support vectors',dx:18,dy:24,col:'ink',fs:14},{x:3,y:5,t:'support vectors',dx:-18,dy:-18,col:'ink',fs:14,anchor:'end'},{x:8.6,y:0.4,t:'margin',col:'gold',fs:15,anchor:'middle',bold:true}]}),
+ margin:()=>scene({w:540,h:440,pts:SEP,band:BAND,lines:[{...MAIN,k:'gold',label:'w·x + b = 0',lx:1.2,fs:16},{a:1,b:1,c:8,k:'edge',label:'= −1',lx:0.9,fs:16},{a:1,b:1,c:12,k:'edge',label:'= +1',lx:9.1,fs:16}],
+   arrows:[{from:[3.25,5.25],to:[4.75,6.75],col:'ink',sw:2.2,both:true}],texts:[{x:4,y:6,t:'2 / ‖w‖',dx:-80,dy:-16,fs:19,serif:true,it:true,bold:true,halo:true}]}),
+ soft:()=>scene({w:540,h:440,pts:[...plain,[5.5,5,'+'],[6.5,5.5,'-']],band:BAND,lines:[{...MAIN,k:'gold'},{a:1,b:1,c:8,k:'edge'},{a:1,b:1,c:12,k:'edge'}],
+   texts:[{x:5.5,y:5,t:'ξ = 0.75 · inside street',dx:-14,dy:24,fs:16,serif:true,anchor:'end',bold:true,halo:true},{x:6.5,y:5.5,t:'ξ = 2 · wrong side',dx:-14,dy:-10,fs:16,serif:true,anchor:'end',bold:true,halo:true},{x:9,y:8,t:'ξ = 0',dx:-12,dy:-12,fs:16,serif:true,anchor:'end',halo:true}]}),
+ csmall:()=>scene({w:530,h:360,pts:[...plain,[6.2,4.6,'-']],band:{a:1,b:1,lo:7.14,hi:12.86},lines:[{...MAIN,k:'gold'},{a:1,b:1,c:7.14,k:'edge'},{a:1,b:1,c:12.86,k:'edge'}],r:6,
+   texts:[{x:6.2,y:4.6,t:'outlier · ignored',dx:12,dy:20,fs:12,col:'neg'}]}),
+ clarge:()=>scene({theme:'dark',w:530,h:360,pts:[...plain.map(p=>(p[0]===5&&p[1]===7)?[5,7,'+','sv']:p),[6.2,4.6,'-','sv']],band:{a:1.2,b:0.8,lo:11.2,hi:11.6},lines:[{a:1.2,b:0.8,c:11.4,k:'gold'},{a:1.2,b:0.8,c:11.2,k:'edge'},{a:1.2,b:0.8,c:11.6,k:'edge'}],r:6,
+   texts:[{x:6.2,y:4.6,t:'outlier · fitted',dx:-16,dy:24,fs:12,col:'neg',anchor:'end'}]}),
+ k1d:()=>{const w=520,h=150,sx=x=>30+(x+4)/8*(w-60),y=70,P=[[-3.2,'-'],[-2.6,'-'],[2.6,'-'],[3.2,'-'],[-1,'+'],[-0.4,'+'],[0.3,'+'],[0.9,'+']];
+   let s=`<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" font-family="JetBrains Mono,monospace"><line x1="20" y1="${y}" x2="${w-20}" y2="${y}" stroke="#5B6390" stroke-width="1.5"/>`;
+   for(let x=-4;x<=4;x++)s+=`<line x1="${sx(x)}" y1="${y-5}" x2="${sx(x)}" y2="${y+5}" stroke="#5B6390"/><text x="${sx(x)}" y="${y+24}" font-size="12" text-anchor="middle" fill="#5B6390">${x}</text>`;
+   for(const x of[-2,2])s+=`<line x1="${sx(x)}" y1="${y-34}" x2="${sx(x)}" y2="${y+10}" stroke="#E0A100" stroke-width="2.5" stroke-dasharray="6 4"/>`;
+   s+=`<text x="${sx(0)}" y="${y-42}" font-size="12" text-anchor="middle" fill="#A86F00">cuts at −2 and +2 (from the 2D line)</text>`;
+   for(const[x,c]of P)s+=`<circle cx="${sx(x)}" cy="${y}" r="8" fill="${c==='+'?'#0E8FAB':'#D03A6A'}" stroke="#fff" stroke-width="1.5"/>`;
+   s+=`<text x="${w-20}" y="${y+46}" font-size="13" text-anchor="end" fill="#5B6390" font-style="italic">x</text>`;return s+'</svg>'},
+ k2d:()=>scene({theme:'dark',w:540,h:420,dom:[-4,4,0,11],gstep:1,pts:[[-3.2,10.24,'-'],[-2.6,6.76,'-'],[2.6,6.76,'-'],[3.2,10.24,'-'],[-1,1,'+'],[-0.4,0.16,'+'],[0.3,0.09,'+'],[0.9,0.81,'+']],
+   lines:[{a:0,b:1,c:4,k:'gold',label:'straight boundary',lx:-2.6,fs:15,mono:true}],
+   extraBack:(sx,sy)=>{let d='';for(let x=-3.3;x<=3.31;x+=0.1)d+=(d?'L':'M')+sx(x).toFixed(1)+' '+sy(x*x).toFixed(1);return `<path d="${d}" fill="none" stroke="rgba(154,163,212,.5)" stroke-width="1.5" stroke-dasharray="3 5"/>`},
+   texts:[{x:3.9,y:0.3,t:'original value',anchor:'end',col:'muted',fs:12,dy:-4},{x:-3.9,y:10.7,t:'new feature (value squared)',col:'muted',fs:12,dy:8}]}),
+ hyper2:()=>scene({w:540,h:440,pts:[...plain,[7.5,3.5,'?']],shade:MAIN,lines:[{...MAIN,k:'gold',label:'decision boundary',lx:2.2,fs:14,mono:true}],
+   texts:[{x:7.5,y:3.5,t:'new point',dx:0,dy:30,fs:13,anchor:'middle',halo:true},{x:5.3,y:9.4,t:'class +1 side',anchor:'end',col:'pos',dy:5,fs:13},{x:0.4,y:0.4,t:'class −1 side',col:'neg',dy:-4,fs:13}]}),
+ narrow:()=>scene({w:520,h:360,pts:[...plain,[5.6,5.2,'+']],band:{a:1,b:1,lo:10.6,hi:12},lines:[{a:1,b:1,c:11.3,k:'gold'},{a:1,b:1,c:10.6,k:'edge'},{a:1,b:1,c:12,k:'edge'}],r:6,
+   extra:(sx,sy)=>`<circle cx="${sx(5.6)}" cy="${sy(5.2)}" r="9" fill="#F7F9FC" stroke="#0E8FAB" stroke-width="3"/><text x="${sx(5.6)}" y="${sy(5.2)+32}" font-size="13" text-anchor="middle" font-family="JetBrains Mono,monospace" fill="#D03A6A" font-weight="700" stroke="#F7F9FC" stroke-width="5" paint-order="stroke">new point ✗ wrong side</text>`}),
+ wide:()=>scene({w:520,h:360,pts:[...plain,[5.6,5.2,'+']],band:BAND,lines:[{...MAIN,k:'gold'},{a:1,b:1,c:8,k:'edge'},{a:1,b:1,c:12,k:'edge'}],r:6,
+   extra:(sx,sy)=>`<circle cx="${sx(5.6)}" cy="${sy(5.2)}" r="9" fill="#F7F9FC" stroke="#0E8FAB" stroke-width="3"/><text x="${sx(5.6)}" y="${sy(5.2)+32}" font-size="13" text-anchor="middle" font-family="JetBrains Mono,monospace" fill="#1a8a4a" font-weight="700" stroke="#F7F9FC" stroke-width="5" paint-order="stroke">new point ✓ correct</text>`}),
+ soft2:()=>scene({w:540,h:440,pts:[...plain,[5.5,5,'+'],[6.5,5.5,'-']],band:BAND,lines:[{...MAIN,k:'gold'},{a:1,b:1,c:8,k:'edge'},{a:1,b:1,c:12,k:'edge'}],
+   texts:[{x:5.5,y:5,t:'inside the street',dx:-14,dy:24,fs:14,anchor:'end',bold:true,halo:true,col:'pos'},{x:6.5,y:5.5,t:'wrong side',dx:-14,dy:-10,fs:14,anchor:'end',bold:true,halo:true,col:'neg'},{x:9,y:8,t:'fine',dx:-12,dy:-12,fs:13,anchor:'end',halo:true,col:'muted'}]}),
+ targets:()=>{const W=500,H=470,rr=rng(11),cells=[[0,0,0.10,0,0],[1,0,0.42,0,0],[0,1,0.10,0.48,-0.36],[1,1,0.34,0.5,-0.42]];
+   const ox=110,oy=40,cs=190,R=82;let s=`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="JetBrains Mono,monospace">`;
+   s+=`<text x="${ox+cs/2}" y="22" font-size="13" text-anchor="middle" fill="#5B6390">LOW VARIANCE</text><text x="${ox+cs*1.5}" y="22" font-size="13" text-anchor="middle" fill="#5B6390">HIGH VARIANCE</text>`;
+   s+=`<text transform="translate(26,${oy+cs/2}) rotate(-90)" font-size="13" text-anchor="middle" fill="#5B6390">LOW BIAS</text><text transform="translate(26,${oy+cs*1.5}) rotate(-90)" font-size="13" text-anchor="middle" fill="#5B6390">HIGH BIAS</text>`;
+   for(const[c,rw,spread,dx,dy]of cells){const cx=ox+c*cs+cs/2,cy=oy+rw*cs+cs/2;
+     if(c===0&&rw===0)s+=`<rect x="${ox+2}" y="${oy+2}" width="${cs-4}" height="${cs-4}" rx="12" fill="rgba(26,138,74,.07)" stroke="#1a8a4a" stroke-width="2"/>`;
+     [1,.72,.44,.18].forEach((f,i)=>s+=`<circle cx="${cx}" cy="${cy}" r="${R*f}" fill="${i%2?'#fff':'#EEF1F8'}" stroke="#C9CFDF"/>`);
+     s+=`<circle cx="${cx}" cy="${cy}" r="${R*.18}" fill="#FFC04D" stroke="#E0A100"/>`;
+     for(let k=0;k<11;k++){const a=rr()*6.283,m=Math.sqrt(rr())*spread;s+=`<circle cx="${(cx+R*(dx+m*Math.cos(a))).toFixed(1)}" cy="${(cy+R*(-dy*-1*0+dy+m*Math.sin(a))).toFixed(1)}" r="5" fill="#0E8FAB" stroke="#fff" stroke-width="1.2"/>`}}
+   return s+'</svg>'},
+ ucurve:()=>{const w=620,h=420,pl=58,pr=20,pt=20,pb=56,sx=x=>pl+x*(w-pl-pr),sy=y=>h-pb-y/1.25*(h-pt-pb);
+   const bias=x=>0.85*(1-x)**2+0.06,vari=x=>0.85*x**2+0.06,tot=x=>bias(x)+vari(x)+0.1;
+   const path=f=>{let d='';for(let x=0;x<=1.0001;x+=0.02)d+=(d?'L':'M')+sx(x).toFixed(1)+' '+sy(f(x)).toFixed(1);return d};
+   let s=`<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" font-family="JetBrains Mono,monospace">`;
+   s+=`<rect x="${sx(0)}" y="${pt}" width="${sx(0.32)-sx(0)}" height="${h-pt-pb}" fill="rgba(224,161,0,.08)"/><rect x="${sx(0.68)}" y="${pt}" width="${sx(1)-sx(0.68)}" height="${h-pt-pb}" fill="rgba(208,58,106,.07)"/>`;
+   s+=`<line x1="${sx(0)}" y1="${sy(0)}" x2="${sx(1)}" y2="${sy(0)}" stroke="#5B6390" stroke-width="1.5"/><line x1="${sx(0)}" y1="${sy(0)}" x2="${sx(0)}" y2="${pt}" stroke="#5B6390" stroke-width="1.5"/>`;
+   s+=`<path d="${path(bias)}" fill="none" stroke="#E0A100" stroke-width="3"/><path d="${path(vari)}" fill="none" stroke="#D03A6A" stroke-width="3"/><path d="${path(tot)}" fill="none" stroke="#141A3A" stroke-width="3.5"/>`;
+   s+=`<line x1="${sx(.5)}" y1="${sy(tot(.5))}" x2="${sx(.5)}" y2="${sy(0)}" stroke="#1a8a4a" stroke-width="2" stroke-dasharray="5 5"/><circle cx="${sx(.5)}" cy="${sy(tot(.5))}" r="7" fill="#1a8a4a"/>`;
+   s+=`<text x="${sx(.5)}" y="${sy(tot(.5))-16}" font-size="14" text-anchor="middle" fill="#1a8a4a" font-weight="700">sweet spot</text>`;
+   s+=`<text x="${sx(.05)}" y="${sy(bias(.05))-10}" font-size="13" fill="#A86F00" font-weight="600">bias</text><text x="${sx(.97)}" y="${sy(vari(.97))+24}" font-size="13" text-anchor="end" fill="#D03A6A" font-weight="600">variance</text><text x="${sx(.78)}" y="${sy(tot(.78))-14}" font-size="13" text-anchor="middle" fill="#141A3A" font-weight="700">test error</text>`;
+   s+=`<text x="${sx(.16)}" y="${pt+20}" font-size="12.5" text-anchor="middle" fill="#A86F00">underfitting</text><text x="${sx(.16)}" y="${pt+37}" font-size="12.5" text-anchor="middle" fill="#A86F00">(high bias)</text>`;
+   s+=`<text x="${sx(.84)}" y="${pt+20}" font-size="12.5" text-anchor="middle" fill="#D03A6A">overfitting</text><text x="${sx(.84)}" y="${pt+37}" font-size="12.5" text-anchor="middle" fill="#D03A6A">(high variance)</text>`;
+   s+=`<text x="${sx(0)}" y="${h-pb+22}" font-size="12.5" fill="#5B6390">simple</text><text x="${sx(1)}" y="${h-pb+22}" font-size="12.5" text-anchor="end" fill="#5B6390">complex</text><text x="${sx(.5)}" y="${h-12}" font-size="14" text-anchor="middle" fill="#141A3A">model complexity →</text>`;
+   s+=`<text transform="translate(20,${(pt+h-pb)/2}) rotate(-90)" font-size="14" text-anchor="middle" fill="#141A3A">error →</text>`;
+   return s+'</svg>'},
+ whatis:()=>scene({w:520,h:440,pts:SEP,band:BAND,lines:[{...MAIN,k:'gold',label:'decision boundary',lx:1.6,fs:13,mono:true},{a:1,b:1,c:8,k:'edge'},{a:1,b:1,c:12,k:'edge'}],
+   texts:[{x:8.7,y:0.5,t:'the road (margin)',col:'#A86F00',fs:13,anchor:'middle',bold:true,halo:true},{x:7,y:5,t:'support vectors',dx:18,dy:26,fs:13,halo:true},{x:3,y:5,t:'support vectors',dx:-18,dy:-18,fs:13,anchor:'end',halo:true},{x:4.9,y:9.5,t:'village A',col:'pos',anchor:'end',dy:5,fs:13,bold:true},{x:0.4,y:0.4,t:'village B',col:'neg',dy:-4,fs:13,bold:true}]}),
+ hp:()=>{const W=1136,H=270;let s=`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="JetBrains Mono,monospace">`;
+   const P='#0E8FAB',N='#D03A6A',G='#E0A100',ink='#141A3A',mu='#5B6390',pw=360,gap=28;
+   const panel=(i,title,sub)=>{const x=i*(pw+gap);s+=`<rect x="${x}" y="0" width="${pw}" height="${H}" rx="12" fill="#fff" stroke="#DCE1EE"/><text x="${x+18}" y="28" font-size="13" fill="${mu}">${title}</text><text x="${x+pw/2}" y="${H-18}" font-size="16" text-anchor="middle" fill="${ink}" font-weight="700">${sub}</text>`;return x};
+   let x=panel(0,'1 FEATURE','boundary = a point');const ly=135;
+   s+=`<line x1="${x+24}" y1="${ly}" x2="${x+pw-24}" y2="${ly}" stroke="${mu}" stroke-width="1.5"/>`;
+   [40,75,105,140].forEach(d=>s+=`<circle cx="${x+d}" cy="${ly}" r="8" fill="${N}" stroke="#fff" stroke-width="1.5"/>`);
+   [220,255,290,322].forEach(d=>s+=`<circle cx="${x+d}" cy="${ly}" r="8" fill="${P}" stroke="#fff" stroke-width="1.5"/>`);
+   s+=`<line x1="${x+180}" y1="${ly-34}" x2="${x+180}" y2="${ly+34}" stroke="${G}" stroke-width="2" stroke-dasharray="4 4"/><circle cx="${x+180}" cy="${ly}" r="9" fill="${G}"/><text x="${x+180}" y="${ly+58}" font-size="12" text-anchor="middle" fill="${mu}">e.g. exam score</text>`;
+   x=panel(1,'2 FEATURES','boundary = a line');
+   const sx=v=>x+40+v*28,sy=v=>210-v*15;
+   s+=`<line x1="${sx(0)}" y1="${sy(0)}" x2="${sx(10)}" y2="${sy(0)}" stroke="${mu}"/><line x1="${sx(0)}" y1="${sy(0)}" x2="${sx(0)}" y2="${sy(10.5)}" stroke="${mu}"/>`;
+   s+=`<line x1="${sx(0.5)}" y1="${sy(9.5)}" x2="${sx(9.8)}" y2="${sy(0.2)}" stroke="${G}" stroke-width="3.5" stroke-linecap="round"/>`;
+   [[1,2],[2,4],[3,1.5],[1.5,6],[4,2.5],[5,1]].forEach(([a,b])=>s+=`<circle cx="${sx(a)}" cy="${sy(b)}" r="6.5" fill="${N}" stroke="#fff" stroke-width="1.3"/>`);
+   [[7,6],[8,4],[6,8],[9,7],[7.5,9],[9,3.5]].forEach(([a,b])=>s+=`<circle cx="${sx(a)}" cy="${sy(b)}" r="6.5" fill="${P}" stroke="#fff" stroke-width="1.3"/>`);
+   x=panel(2,'3 FEATURES','boundary = a flat plane');
+   const cx=x+pw/2,cy=150,k=95,pr=(a,b,c)=>[cx+(a-b)*0.866*k,cy+(a+b-1)*0.5*k-c*k*0.9];
+   const L=(p,q,st)=>{const A=pr(...p),B=pr(...q);s+=`<line x1="${A[0].toFixed(1)}" y1="${A[1].toFixed(1)}" x2="${B[0].toFixed(1)}" y2="${B[1].toFixed(1)}" ${st}/>`};
+   const ed='stroke="#C9CFDF" stroke-width="1.3"';
+   [[[0,0,0],[1,0,0]],[[0,0,0],[0,1,0]],[[1,0,0],[1,1,0]],[[0,1,0],[1,1,0]],[[0,0,0],[0,0,1]],[[1,0,0],[1,0,1]],[[0,1,0],[0,1,1]],[[1,1,0],[1,1,1]],[[0,0,1],[1,0,1]],[[0,0,1],[0,1,1]],[[1,0,1],[1,1,1]],[[0,1,1],[1,1,1]]].forEach(([p,q])=>L(p,q,ed));
+   const pl=x=>0.25+0.35*x,below=[[0.2,0.3,0.1],[0.7,0.2,0.2],[0.4,0.8,0.15],[0.85,0.7,0.3]],above=[[0.2,0.6,0.85],[0.6,0.3,0.9],[0.8,0.8,0.95],[0.35,0.2,0.75]];
+   below.forEach(p=>{const q=pr(...p);s+=`<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="6.5" fill="${N}" stroke="#fff" stroke-width="1.3"/>`});
+   const poly=[[0,0,pl(0)],[1,0,pl(1)],[1,1,pl(1)],[0,1,pl(0)]].map(p=>pr(...p).map(v=>v.toFixed(1)).join(',')).join(' ');
+   s+=`<polygon points="${poly}" fill="rgba(255,192,77,.45)" stroke="${G}" stroke-width="2.5"/>`;
+   above.forEach(p=>{const q=pr(...p);s+=`<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="6.5" fill="${P}" stroke="#fff" stroke-width="1.3"/>`});
+   return s+'</svg>'},
+ hard:()=>scene({w:540,h:440,pts:SEP,band:BAND,lines:[{...MAIN,k:'gold',label:'hyperplane',lx:1.7,fs:14,mono:true},{a:1,b:1,c:8,k:'edge',label:'− margin plane',lx:1.3,fs:13,mono:true},{a:1,b:1,c:12,k:'edge',label:'+ margin plane',lx:8.6,fs:13,mono:true}],
+   texts:[{x:6.6,y:1.9,t:'empty road:',fs:13,anchor:'middle',col:'#A86F00',bold:true,halo:true},{x:6.6,y:1.9,t:'no points allowed',dy:17,fs:13,anchor:'middle',col:'#A86F00',bold:true,halo:true},{x:7,y:5,t:'support vectors',dx:18,dy:26,fs:13,halo:true}]}),
+ hardmini:()=>scene({w:400,h:210,pts:SEP,band:BAND,r:5,pad:6,grid:false,lines:[{...MAIN,k:'gold'},{a:1,b:1,c:8,k:'edge'},{a:1,b:1,c:12,k:'edge'}]}),
+ softmini:()=>scene({w:400,h:210,pts:[...plain,[5.5,5,'+'],[6.5,5.5,'-'],[4.4,4.2,'-']],band:BAND,r:5,pad:6,grid:false,lines:[{...MAIN,k:'gold'},{a:1,b:1,c:8,k:'edge'},{a:1,b:1,c:12,k:'edge'}]}),
+ klin:()=>scene({w:340,h:300,pts:plain,r:4.5,pad:10,grid:false,shade:MAIN,lines:[{...MAIN,k:'gold'}]}),
+ kpoly:()=>{const pc=x=>0.25*(x-5)**2+2;return scene({w:340,h:300,r:4.5,pad:10,grid:false,
+   pts:[[5,6,'+'],[3,7,'+'],[7,7.5,'+'],[2,9,'+'],[8,9,'+'],[5,8.5,'+'],[4,5,'+'],[6,5.2,'+'],[1,3,'-'],[9,3,'-'],[2,1,'-'],[8,1.5,'-'],[0.8,5,'-'],[9.3,5.5,'-'],[3.5,1,'-'],[6.5,0.8,'-']],
+   field:{f:(x,y)=>y-pc(x),n:46},extraBack:(sx,sy)=>{let d='';for(let x=0;x<=10.01;x+=0.1){const y=pc(x);if(y<=10)d+=(d?'L':'M')+sx(x).toFixed(1)+' '+sy(y).toFixed(1)}return `<path d="${d}" fill="none" stroke="#E0A100" stroke-width="3"/>`}})},
+ g1:()=>scene({w:340,h:300,pts:RING,r:4.5,pad:10,grid:false,field:{f:rbfField(0.08),n:46}}),
+ g2:()=>scene({w:340,h:300,pts:RING,r:4.5,pad:10,grid:false,field:{f:rbfField(0.6),n:46}}),
+ g3:()=>scene({w:340,h:300,pts:RING,r:4.5,pad:10,grid:false,field:{f:rbfField(8),n:46,eps:0.002}})
+};
+document.querySelectorAll('[data-fig]').forEach(el=>{const f=FIG[el.dataset.fig];if(f)el.innerHTML=f()});
+
+/* ---------- deck engine ---------- */
+const frames=[...document.querySelectorAll('.frame')],N=frames.length;
+frames.forEach((f,i)=>{const sl=f.querySelector('.slide');if(sl.classList.contains('split'))return;const ft=document.createElement('div');ft.className='foot';ft.innerHTML=`<span>Support Vector Machines</span><span>${i+1} / ${N}</span>`;sl.appendChild(ft)});
+frames.forEach((f,i)=>{const sl=f.querySelector('.slide');if(!sl.classList.contains('split'))return;const ft=document.createElement('div');ft.className='foot';ft.style.left='auto';ft.innerHTML=`<span>${i+1} / ${N}</span>`;sl.querySelector('.half.dark').appendChild(ft)});
+if(location.hash==='#print-notes')document.documentElement.classList.add('print-notes');
+let cur=0;const m=location.hash.match(/^#slide-(\d+)$/);if(m)cur=Math.min(N-1,Math.max(0,+m[1]-1));
+const panel=document.getElementById('notepanel'),ntext=document.getElementById('notetext');
+function fit(){const s=Math.min(innerWidth/1280,(innerHeight-(panel.hidden?0:panel.offsetHeight))/720);document.documentElement.style.setProperty('--s',s);
+  document.getElementById('deck').style.bottom=panel.hidden?'0':panel.offsetHeight+'px'}
+function show(i){cur=Math.max(0,Math.min(N-1,i));frames.forEach((f,j)=>f.classList.toggle('active',j===cur));
+  document.getElementById('count').textContent=(cur+1)+' / '+N;document.getElementById('progress').style.width=((cur+1)/N*100)+'%';
+  const n=frames[cur].querySelector('.notes');ntext.textContent=n?n.textContent:'';
+  if(location.hash!=='#print-notes')history.replaceState(null,'','#slide-'+(cur+1));fit()}
+addEventListener('keydown',e=>{if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();show(cur+1)}
+  else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();show(cur-1)}
+  else if(e.key==='Home')show(0);else if(e.key==='End')show(N-1);
+  else if(e.key==='n'||e.key==='N'){panel.hidden=!panel.hidden;fit()}
+  else if(e.key==='f'||e.key==='F'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})}});
+document.getElementById('prev').onclick=()=>show(cur-1);document.getElementById('next').onclick=()=>show(cur+1);
+document.getElementById('nbtn').onclick=()=>{panel.hidden=!panel.hidden;fit()};
+document.getElementById('fbtn').onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})};
+addEventListener('resize',fit);show(cur);
+</script>
+</body>
+</html>
