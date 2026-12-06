@@ -1,0 +1,46 @@
+APPLIED MACHINE LEARNING MIDTERM — DATA DICTIONARY
+All six files are synthetic and contain 6,000 records each. Blank cells represent missing values. Each file contains nine input features, one identifier and one target. Identifiers are not model inputs. All financial amounts are in PKR. Data are fictional and intended only for educational use.
+
+BANKING (both files)
+Customer_ID: identifier
+Age: years
+Monthly_Income: PKR per month
+Credit_Score: synthetic credit score
+Existing_Loan_Amount: outstanding loan amount, PKR
+Years_Employed: years of employment
+Savings_Balance: PKR
+Employment_Type: nominal (Salaried, Self-employed, Contract)
+Account_Type: nominal (Current, Savings)
+Income_Level: ordinal (Low < Medium < High)
+Regression target — Loan_Amount: approved loan amount, PKR
+Classification target — Loan_Default: 0 = no default; 1 = default
+
+HEALTHCARE (both files)
+Patient_ID: identifier
+Age: years
+BMI: kg/m²
+Systolic_BP: mmHg
+Glucose_Level: mg/dL
+Previous_Admissions: count of previous admissions
+Comorbidity_Count: number of existing conditions
+Admission_Type: nominal (Emergency, Planned, Referral)
+Department: nominal (General Medicine, Cardiology, Orthopedics)
+Condition_Severity: ordinal (Mild < Moderate < Severe)
+Regression target — Treatment_Cost: treatment cost, PKR
+Classification target — Readmission: 0 = no readmission; 1 = readmission during the subsequent 30 days
+
+ENERGY (both files)
+Consumer_ID: identifier
+Temperature: degrees Celsius
+Humidity: relative humidity, percent
+Building_Area: square metres
+Occupancy: number of occupants
+Operating_Hours: expected daily operating hours
+Installed_Load: kW
+Consumer_Type: nominal (Residential, Commercial, Industrial)
+Energy_Source: nominal (Grid, Solar Hybrid, Mixed)
+Equipment_Efficiency: ordinal (Low < Medium < High)
+Regression target — Energy_Consumption: daily energy consumption, kWh
+Classification target — High_Demand: 0 = normal demand; 1 = high demand for the next operating day
+
+Use only the two CSV files assigned to your professional sector. The two files represent independent samples; identifiers do not establish a link between files. All predictors are synthetic inputs available or estimated before the outcome. These datasets are not calibrated for real credit, clinical or energy decisions.
