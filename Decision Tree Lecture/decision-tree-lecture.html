@@ -1,0 +1,974 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Decision Trees</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Theme "Field notebook of questions": forest green = repaid / healthy, coral = default / readmitted,
+   amber = a question (split). Dark forest slides tell the story; warm paper slides carry the diagrams. */
+:root{
+  --forest:#0E1F18; --forest2:#163126; --paper:#FAF7F0; --paper2:#F0ECE2;
+  --ink:#17251E; --muted:#5E6B63; --line:#E0DCCF;
+  --good:#5BD69A; --good-d:#23885A; --risk:#FF8A70; --risk-d:#C9472F;
+  --amber:#FFC548; --amber-d:#A26B00; --amber-m:#D99A00;
+  --ink-dark:#EAF3EC; --muted-dark:#9DB3A6;
+  --display:"Fraunces",Georgia,serif;
+  --body:"Inter","Segoe UI",system-ui,sans-serif;
+  --mono:"JetBrains Mono",Consolas,ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:#06100b;font-family:var(--body);color:var(--ink);-webkit-print-color-adjust:exact;print-color-adjust:exact;overflow:hidden}
+
+/* ---------- stage ---------- */
+.deck{position:fixed;inset:0;display:grid;place-items:center}
+.frame{position:absolute;left:50%;top:50%;width:1280px;height:720px;transform:translate(-50%,-50%) scale(var(--s,1));display:none}
+.frame.active{display:block}
+.notes{display:none}
+.slide{position:relative;width:1280px;height:720px;overflow:hidden;padding:50px 72px 64px}
+
+/* ---------- surfaces ---------- */
+.light{background:var(--paper);color:var(--ink);background-image:radial-gradient(rgba(23,37,30,.10) 1px,transparent 1.3px);background-size:24px 24px}
+.dark{color:var(--ink-dark);background-color:var(--forest);
+  background-image:radial-gradient(900px 600px at 82% 12%,rgba(91,214,154,.16),transparent 60%),radial-gradient(700px 500px at 8% 100%,rgba(255,197,72,.10),transparent 60%),radial-gradient(rgba(157,179,166,.13) 1px,transparent 1.3px);
+  background-size:auto,auto,24px 24px}
+
+/* ---------- type ---------- */
+h1,h2,h3{font-family:var(--display);margin:0;line-height:1.1;text-wrap:balance}
+h1{font-size:84px;font-weight:800;letter-spacing:-.02em}
+h2{font-size:44px;font-weight:700;letter-spacing:-.01em}
+h3{font-size:22px;font-weight:700}
+p{margin:0}
+.kicker{font-family:var(--mono);font-size:14px;letter-spacing:.14em;text-transform:uppercase;font-weight:600;color:var(--good-d);margin-bottom:10px}
+.dark .kicker{color:var(--amber)}
+.lede{font-size:21px;line-height:1.5;color:var(--muted);max-width:62ch}
+.dark .lede{color:var(--muted-dark)}
+.hl{color:var(--amber-d);font-weight:600} .dark .hl{color:var(--amber)}
+.good{color:var(--good-d);font-weight:600} .dark .good{color:var(--good)}
+.risk{color:var(--risk-d);font-weight:600} .dark .risk{color:var(--risk)}
+code{font-family:var(--mono);font-size:.86em;background:var(--paper2);padding:1px 6px;border-radius:4px}
+.dark code{background:rgba(255,255,255,.08)}
+.dot{display:inline-block;width:13px;height:13px;border-radius:50%;vertical-align:-1px;margin:0 1px;border:1.5px solid #fff}
+.dot.g{background:var(--good-d)} .dot.r{background:var(--risk-d)}
+
+/* ---------- layout ---------- */
+.head{margin-bottom:24px}
+.two{display:grid;grid-template-columns:440px 1fr;gap:44px;align-items:start}
+.two.even{grid-template-columns:1fr 1fr}
+.two.wide{grid-template-columns:1fr 470px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+.four{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.fig svg{width:100%;height:auto;display:block}
+.cap{font-size:15px;color:var(--muted);margin-top:6px;line-height:1.4}
+.dark .cap{color:var(--muted-dark)}
+
+ol.steps{list-style:none;margin:0;padding:0;counter-reset:st;display:flex;flex-direction:column;gap:10px}
+ol.steps li{counter-increment:st;position:relative;padding-left:40px;font-size:18.5px;line-height:1.42}
+ol.steps li::before{content:counter(st);position:absolute;left:0;top:1px;width:27px;height:27px;border-radius:50%;background:var(--ink);color:var(--paper);font:600 14px/27px var(--mono);text-align:center}
+.dark ol.steps li::before{background:var(--amber);color:var(--forest)}
+ul.dots{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:10px;font-size:19.5px;line-height:1.45}
+ul.dots li::marker{color:var(--amber-m)}
+.dark ul.dots li::marker{color:var(--amber)}
+ul.dots.sm{font-size:17px;gap:7px}
+
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px 20px;display:flex;flex-direction:column;gap:9px}
+.dark .card{background:rgba(255,255,255,.05);border-color:rgba(157,179,166,.28)}
+.card.on{border:2px solid var(--amber-m);box-shadow:0 0 0 4px rgba(255,197,72,.16)}
+.card p{font-size:16.5px;line-height:1.45}
+.tag{font-family:var(--mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.dark .tag{color:var(--muted-dark)}
+.chip{display:inline-block;font-family:var(--mono);font-size:12.5px;padding:3px 9px;border-radius:99px;border:1px solid var(--line);background:#fff;margin:3px 4px 3px 0}
+.chip.on{border-color:var(--amber-m);background:rgba(255,197,72,.2);font-weight:600}
+
+table{border-collapse:collapse;width:100%;font-size:16.5px}
+th,td{text-align:left;padding:8px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+td.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+tr.on td{background:rgba(255,197,72,.16)}
+
+pre{margin:0;font-family:var(--mono);font-size:14.5px;line-height:1.6;background:#10241B;color:#DDEBE2;padding:18px 20px;border-radius:12px;overflow:hidden}
+pre .k{color:#FFC548} pre .s{color:#9BE3B9} pre .c{color:#7F9A8C} pre .n{color:#FFAA95}
+
+.strip{position:absolute;left:0;right:0;bottom:0;height:64px;background:var(--forest);color:var(--ink-dark);display:flex;align-items:center;gap:14px;padding:0 72px;font-size:18px}
+.strip b{color:var(--amber);font-family:var(--display);font-size:19px;white-space:nowrap}
+
+.foot{position:absolute;left:72px;right:72px;bottom:22px;display:flex;justify-content:space-between;font-family:var(--mono);font-size:12px;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;pointer-events:none}
+.dark .foot{color:var(--muted-dark)}
+.has-strip .foot{display:none}
+
+/* flow */
+.flow{display:flex;align-items:stretch;gap:10px}
+.step{flex:1;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 12px;text-align:center;font-family:var(--body);font-weight:600;font-size:16px;display:flex;flex-direction:column;justify-content:center;gap:5px}
+.step small{font-weight:400;font-size:13px;color:var(--muted);line-height:1.35}
+.step.on{border:2px solid var(--amber-m);background:#FFF8E6}
+.arr{color:var(--muted);font-size:22px;align-self:center}
+
+/* worked example */
+.cand{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grp{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:13.5px}
+.grp b{font-family:var(--mono);font-size:12px;color:var(--muted);font-weight:600;display:block;margin-bottom:3px}
+.meter{height:12px;border-radius:6px;background:var(--paper2);overflow:hidden;margin-top:4px}
+.meter i{display:block;height:100%;background:var(--risk-d);opacity:.75}
+.score{font-family:var(--mono);font-size:14px;display:flex;justify-content:space-between;align-items:center}
+
+/* bars */
+.bars{display:flex;flex-direction:column;gap:7px}
+.bar{display:grid;grid-template-columns:170px 1fr 58px;align-items:center;gap:10px;font-size:14.5px}
+.bar span:first-child{font-family:var(--mono);font-size:13px;text-align:right;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .track{height:18px;background:var(--paper2);border-radius:4px;overflow:hidden}
+.bar .track i{display:block;height:100%;border-radius:4px}
+.bar span:last-child{font-family:var(--mono);font-size:13px;color:var(--muted)}
+
+/* confusion matrix */
+.cm{display:grid;grid-template-columns:110px 1fr 1fr;grid-template-rows:auto 1fr 1fr;gap:6px;font-family:var(--mono)}
+.cm div{border-radius:8px;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:10px;font-size:13px;text-align:center}
+.cm .v{font-size:30px;font-weight:600;font-family:var(--body)}
+.cm .hd{color:var(--muted);font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+
+/* heatmap */
+.heat td{text-align:center;font-family:var(--mono);font-size:15px;border:2px solid var(--paper);padding:10px 6px}
+.heat th{text-align:center}
+
+/* UI */
+.ui{position:fixed;right:14px;top:10px;opacity:.35;transition:opacity .2s;display:flex;gap:8px;align-items:center;font-family:var(--mono);font-size:12px;color:#9DB3A6;z-index:5}
+.ui:hover,.ui:focus-within{opacity:1}
+.ui button{background:rgba(255,255,255,.08);color:#EAF3EC;border:1px solid rgba(157,179,166,.35);border-radius:6px;padding:6px 10px;font:inherit;cursor:pointer}
+.ui button:focus-visible{outline:2px solid var(--amber)}
+.notepanel{position:fixed;left:0;right:0;bottom:0;max-height:34vh;overflow:auto;background:#10241B;color:#EAF3EC;border-top:2px solid var(--amber);padding:16px 24px 48px;font-size:16px;line-height:1.55;z-index:4}
+.notepanel b{color:var(--amber);font-family:var(--mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;display:block;margin-bottom:6px}
+.progress{position:fixed;left:0;top:0;height:3px;background:var(--amber);z-index:6;transition:width .25s}
+@media (prefers-reduced-motion:no-preference){.frame.active .slide{animation:fade .35s ease}}
+@keyframes fade{from{opacity:.4}to{opacity:1}}
+
+/* overview mode (all slides stacked, used for review screenshots) */
+html.overview,html.overview body{height:auto;overflow:visible}
+html.overview .deck{position:static;display:block}
+html.overview .frame{display:block;position:relative;left:auto;top:auto;transform:none}
+html.overview .slide{animation:none!important}
+html.overview .ui,html.overview .progress,html.overview .notepanel{display:none!important}
+
+/* ---------- print ---------- */
+@page{size:1280px 720px;margin:0}
+@page notes{size:1280px 1080px;margin:0}
+@media print{
+  html,body{height:auto;overflow:visible;background:#fff}
+  .deck{position:static;display:block}
+  .frame{display:block!important;position:relative;left:auto;top:auto;transform:none!important;break-after:page;page-break-after:always;width:1280px;height:720px;overflow:hidden}
+  .frame .slide{animation:none!important}
+  .ui,.notepanel,.progress{display:none!important}
+  html.print-notes .frame{page:notes;height:1080px}
+  html.print-notes .notes{display:block;height:360px;padding:30px 72px;background:#fff;color:#17251E;font-size:19px;line-height:1.6;border-top:3px solid #FFC548}
+  html.print-notes .notes::before{content:"Speaker notes";display:block;font:600 13px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:#A26B00;margin-bottom:8px}
+}
+</style>
+</head>
+<body>
+<div class="progress" id="progress"></div>
+<main class="deck" id="deck">
+
+<!-- 1 TITLE -->
+<div class="frame"><section class="slide dark" style="display:grid;grid-template-columns:1fr 560px;gap:36px;align-items:center">
+  <div style="display:flex;flex-direction:column;gap:22px">
+    <div class="kicker">PGD Machine Learning · Lecture</div>
+    <h1>Decision Trees</h1>
+    <p class="lede" style="font-size:23px">From one yes/no question to a tuned, explainable model for <span class="hl">banking, health and energy</span>.</p>
+    <div style="display:flex;gap:22px;font-family:var(--mono);font-size:14px;color:var(--muted-dark);margin-top:8px;flex-wrap:wrap">
+      <span><span style="color:var(--good)">●</span> repaid / healthy</span><span><span style="color:var(--risk)">●</span> default / readmitted</span><span><span style="color:var(--amber)">▭</span> a question (split)</span>
+    </div>
+  </div>
+  <div class="fig" data-fig="title"></div>
+</section>
+<aside class="notes">Welcome. Today we learn the most explainable algorithm in machine learning. The picture on the right is a real tree learned from the banking dataset in today's lab: it asks about credit score first, then debt-to-income. By the end of the lecture you will know how the tree chose those questions, how to stop it from memorizing, and how to build it properly with a scikit-learn pipeline.</aside></div>
+
+<!-- 2 AGENDA -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Today</div><h2>Agenda</h2></div>
+  <div class="four">
+    <div class="card"><div class="tag">Part 1 · Intuition</div><h3>What is a tree?</h3>
+      <ul class="dots sm"><li>You already think in trees</li><li>Root, branch, leaf, depth</li><li>How a tree predicts</li><li>Trees cut space into boxes</li></ul></div>
+    <div class="card"><div class="tag">Part 2 · Learning</div><h3>How it learns</h3>
+      <ul class="dots sm"><li>Pure vs mixed groups</li><li>Gini and entropy (no formulas)</li><li>A worked example</li><li>Thresholds, regression, CART</li></ul></div>
+    <div class="card on"><div class="tag">Part 3 · Control</div><h3>Overfitting</h3>
+      <ul class="dots sm"><li>Deep trees memorize</li><li>Pre-pruning and post-pruning</li><li>Tuning with cross-validation</li><li>Instability</li></ul></div>
+    <div class="card"><div class="tag">Part 4 · Practice</div><h3>Real projects</h3>
+      <ul class="dots sm"><li>Data prep and pipelines</li><li>Imbalance and metrics</li><li>Importance and explainability</li><li>Sector uses, next steps</li></ul></div>
+  </div>
+  <p class="lede" style="margin-top:30px;font-size:19px">No formulas today: every idea is a picture or a worked example. The lab notebook follows the same order with real bank and hospital data.</p>
+</section>
+<aside class="notes">Four parts. Part 1 builds intuition. Part 2 explains how the tree chooses its questions, using pictures and small numbers instead of formulas. Part 3 is the most important for practice: an uncontrolled tree memorizes, so we learn to control it. Part 4 connects to real projects in banking and health, the same steps as in the lab notebook.</aside></div>
+
+<!-- 3 YOU ALREADY THINK IN TREES -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 1 · Intuition</div><h2>You already think in trees</h2></div>
+  <div class="two" style="grid-template-columns:430px 1fr">
+    <div class="col">
+      <p style="font-size:19px;line-height:1.5">A loan officer's checklist is a decision tree:</p>
+      <ol class="steps">
+        <li>Ask a <b>yes/no question</b> about one feature.</li>
+        <li>Follow the answer down a branch.</li>
+        <li>Repeat until you reach a <b>decision</b>.</li>
+      </ol>
+      <div class="card" style="margin-top:6px"><p>The difference in machine learning: the computer <span class="hl">learns the questions and the cut-off values</span> from thousands of past loans, instead of a manager writing them.</p></div>
+      <p class="cap">Compare: Logistic Regression adds up weighted features. KNN looks at similar neighbours. A tree <b>asks questions</b>.</p>
+    </div>
+    <div class="fig" data-fig="loan"></div>
+  </div>
+</section>
+<aside class="notes">Start with something everyone in banking, health or energy already uses: a checklist or flowchart. Credit policies, triage protocols and maintenance checklists all look like this. Ask the class for an example from their own work. A decision tree is the same structure; the only difference is that the algorithm learns which questions to ask and which thresholds to use, such as 600 for the credit score, from historical data.</aside></div>
+
+<!-- 4 ANATOMY -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 1 · Intuition</div><h2>Anatomy of a tree</h2></div>
+  <div class="two" style="grid-template-columns:1fr 400px">
+    <div class="fig" data-fig="anatomy"></div>
+    <table style="font-size:16px">
+      <tr><th>Term</th><th>Meaning</th></tr>
+      <tr><td><b>Root node</b></td><td>The first question. Every row starts here.</td></tr>
+      <tr><td><b>Decision node</b></td><td>Any node that asks a question (also called a split).</td></tr>
+      <tr><td><b>Branch</b></td><td>The path for one answer, yes or no.</td></tr>
+      <tr><td><b>Leaf node</b></td><td>The end. It holds the prediction.</td></tr>
+      <tr><td><b>Depth</b></td><td>How many questions in a row, from root to the deepest leaf.</td></tr>
+    </table>
+  </div>
+</section>
+<aside class="notes">Introduce the vocabulary, because scikit-learn uses these words in its settings: max_depth, min_samples_leaf, max_leaf_nodes. Trees in computer science grow upside down: root on top, leaves at the bottom. Scikit-learn trees are binary: every question has exactly two answers. A question with several categories is handled with several yes/no questions.</aside></div>
+
+<!-- 5 HOW A TREE PREDICTS -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 1 · Intuition</div><h2>How a tree predicts: walk one applicant down</h2></div>
+  <div class="two" style="grid-template-columns:380px 1fr">
+    <div class="col">
+      <div class="card"><div class="tag">New applicant</div>
+        <p style="font-family:var(--mono);font-size:15px;line-height:1.7">Credit score&nbsp;&nbsp;&nbsp;610<br>Debt-to-income&nbsp;48%<br>Employment&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;2 years<br>Late payments&nbsp;&nbsp;2</p></div>
+      <ol class="steps" style="gap:7px">
+        <li style="font-size:16.5px">610 ≤ 600? <b>No</b> → go right</li>
+        <li style="font-size:16.5px">48% ≤ 43%? <b>No</b> → go right</li>
+        <li style="font-size:16.5px">610 ≤ 660? <b>Yes</b> → go left, two more questions</li>
+        <li style="font-size:16.5px">Leaf: <b>46%</b> of similar past applicants defaulted</li>
+      </ol>
+    </div>
+    <div class="col">
+      <div class="fig" data-fig="walk"></div>
+      <p class="cap" style="margin-top:0">The tree outputs a <b>probability</b> (the share of defaulters in the leaf) and a <b>class</b> (the majority). With the usual cut-off of 0.5 this applicant is "repay"; a cautious bank using 0.3 would flag them as <span class="risk">high risk</span>.</p>
+    </div>
+  </div>
+</section>
+<aside class="notes">These are the real top questions from the lab's tuned banking tree, and this applicant is the one scored at the end of Part A in the notebook. Walk the path slowly. Prediction is fast and cheap: just a few comparisons. The leaf stores what happened to the training applicants who ended there; 46% of them defaulted, so the probability is 0.46. Keep the last sentence in mind: the 0.5 cut-off is a business choice, and we come back to it on the metrics slide.</aside></div>
+
+<!-- 6 CLASSIFICATION VS REGRESSION -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 1 · Intuition</div><h2>Classification tree vs regression tree</h2></div>
+  <div class="two even" style="gap:30px">
+    <div class="card"><div class="tag">Classification · health</div><h3>Will the patient be readmitted?</h3><div class="fig" data-fig="clsTree"></div></div>
+    <div class="card"><div class="tag">Regression · energy</div><h3>Tomorrow's electricity demand (MW)</h3><div class="fig" data-fig="regTree"></div></div>
+  </div>
+  <table style="margin-top:16px;font-size:15.5px">
+    <tr><th></th><th>Classification tree</th><th>Regression tree</th></tr>
+    <tr><td><b>A leaf predicts</b></td><td>The majority class, plus the share of each class (probability)</td><td>The average target value of the training rows in the leaf</td></tr>
+    <tr><td><b>scikit-learn</b></td><td><code>DecisionTreeClassifier</code></td><td><code>DecisionTreeRegressor</code></td></tr>
+  </table>
+  <p class="cap" style="margin-top:6px">Illustrative trees.</p>
+</section>
+<aside class="notes">The same idea works for both kinds of problem. In classification the leaf holds a vote: the majority class and the share of each class. In regression the leaf holds a number: the average of the training values that landed there. Energy load forecasting is a classic regression use: demand is high when it is very cold or very hot, which a tree captures easily with two temperature questions.</aside></div>
+
+<!-- 7 GEOMETRY -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 1 · Intuition</div><h2>Geometry: a tree cuts space into boxes</h2></div>
+  <div class="two" style="grid-template-columns:420px 1fr">
+    <div class="col">
+      <ul class="dots">
+        <li>Each question is <b>one straight cut</b>, parallel to an axis: "credit score ≤ 600" is a vertical line.</li>
+        <li>Each leaf is a <b>box</b>. Every applicant inside the box gets the same prediction.</li>
+        <li>More depth means more cuts and <b>smaller boxes</b>.</li>
+      </ul>
+      <div class="card"><p><b>Compare:</b> Logistic Regression draws one straight line at any angle. KNN draws a wiggly border. A tree draws a <span class="hl">staircase of boxes</span>.</p></div>
+    </div>
+    <div class="col"><div class="fig" data-fig="boxes"></div></div>
+  </div>
+</section>
+<aside class="notes">This is the picture to remember. The plot shows synthetic applicants: credit score on the horizontal axis, debt-to-income on the vertical axis. The gold lines are the tree's questions and the shaded boxes are its leaves. The tree was actually trained in the browser on these points with depth 3. Because the cuts are always parallel to the axes, a diagonal border needs many small steps; that is a weakness we will come back to.</aside></div>
+
+<!-- 8 PURE VS MIXED -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 2 · How a tree learns</div><h2>What makes a good question? Purity</h2></div>
+  <div class="fig" data-fig="purity"></div>
+  <div class="three" style="margin-top:18px">
+    <p style="font-size:17.5px;line-height:1.45"><b>Pure group:</b> everyone has the same outcome. The decision is easy and certain.</p>
+    <p style="font-size:17.5px;line-height:1.45"><b>Mixed group:</b> half and half. Guessing is like flipping a coin.</p>
+    <p style="font-size:17.5px;line-height:1.45"><b>A good question</b> splits a mixed group into two <span class="hl">purer</span> groups.</p>
+  </div>
+</section>
+<aside class="notes">The whole learning algorithm rests on one idea: purity. A box with only repaid loans is pure, and we can predict confidently. A 50/50 box is useless. The tree looks for the question whose answers produce the purest groups. On the right, one question turns a 50/50 group into an almost pure default group and an almost pure repaid group. Next we need a way to measure purity with a number: that is Gini or entropy.</aside></div>
+
+<!-- 9 GINI -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 2 · How a tree learns</div><h2>Gini impurity: a number for "how mixed"</h2></div>
+  <div class="two" style="grid-template-columns:430px 1fr">
+    <div class="col">
+      <div class="card on"><div class="tag">In simple words</div>
+        <p style="font-size:18px">Pick two customers from the group at random. <b>How often do they have different outcomes?</b> That chance is the Gini impurity.</p></div>
+      <table style="font-size:16px">
+        <tr><th>Group</th><th>Gini</th></tr>
+        <tr><td>All repaid (pure)</td><td class="num">0.00</td></tr>
+        <tr><td>90% repaid, 10% default</td><td class="num">0.18</td></tr>
+        <tr class="on"><td>Our bank: 82% / 18%</td><td class="num">0.30</td></tr>
+        <tr><td>50 / 50 (most mixed)</td><td class="num">0.50</td></tr>
+      </table>
+      <p class="cap">Lower is better. Zero means pure.</p>
+    </div>
+    <div class="fig" data-fig="giniCurve"></div>
+  </div>
+</section>
+<aside class="notes">Gini impurity is scikit-learn's default way to measure how mixed a group is. Avoid the formula; use the two-customer game. In a pure group, two random customers always match, so the impurity is zero. In a 50/50 group they differ half the time, so 0.5, which is the maximum for two classes. Our bank data starts at 0.30, because 18% of loans default. The tree's job is to ask questions that push each group towards zero.</aside></div>
+
+<!-- 10 ENTROPY & INFORMATION GAIN -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 2 · How a tree learns</div><h2>Entropy and information gain</h2></div>
+  <div class="two even" style="gap:40px">
+    <div class="col">
+      <h3>Entropy: how uncertain are we?</h3>
+      <p style="font-size:17.5px;line-height:1.45">Another impurity score: 0 for a pure group, 1 for a 50/50 group. Same idea as Gini, slightly different curve.</p>
+      <div class="fig" data-fig="entropyCurve"></div>
+      <p class="cap" style="margin-top:0">In scikit-learn: <code>criterion="gini"</code> (default) or <code>"entropy"</code>. They usually give almost the same tree.</p>
+    </div>
+    <div class="col">
+      <h3>Information gain: how much did the question help?</h3>
+      <p style="font-size:17.5px;line-height:1.45"><b>Gain</b> = impurity <b>before</b> the question − average impurity <b>after</b> (bigger groups count more).</p>
+      <div class="fig" data-fig="gainBars"></div>
+      <p style="font-size:17.5px;line-height:1.45">The tree tries every possible question and keeps the one with the <span class="hl">largest gain</span>.</p>
+    </div>
+  </div>
+</section>
+<aside class="notes">Entropy comes from information theory. Think of it as surprise: if a group is pure, the outcome never surprises you; at 50/50 you are maximally uncertain. Both scores rise and fall together, so in practice the trees are almost identical; Gini is a little faster and is the default. Information gain is simply the drop in impurity. The bars show the numbers from the worked example on the next slide, using Gini: 0.48 before, 0.16 after, so the gain is 0.32.</aside></div>
+
+<!-- 11 WORKED EXAMPLE -->
+<div class="frame"><section class="slide light">
+  <div class="head" style="margin-bottom:16px"><div class="kicker">Part 2 · How a tree learns</div><h2>Worked example: choose the first question</h2></div>
+  <div class="two" style="grid-template-columns:400px 1fr;gap:30px">
+    <div class="col">
+      <div class="fig" data-fig="workedTable"></div>
+      <p class="cap">10 past applicants, 4 defaulted. Impurity before any question: <b>0.48</b>.</p>
+    </div>
+    <div class="fig" data-fig="worked"></div>
+  </div>
+</section>
+<aside class="notes">Do this one slowly; it is the heart of the algorithm. We have ten past applicants and three candidate questions. For each question, split the ten into two groups, measure the impurity of each group, and average them, giving bigger groups more weight. Credit score leaves one perfectly pure group and one almost pure group, so its impurity after is only 0.16. The guarantor and employment questions barely help. The tree picks credit score as the root, then repeats the same process inside each group.</aside></div>
+
+<!-- 12 NUMERIC THRESHOLDS -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 2 · How a tree learns</div><h2>Numeric features: finding the best cut-off</h2></div>
+  <div class="two" style="grid-template-columns:1fr 380px">
+    <div class="fig" data-fig="thresh"></div>
+    <div class="col">
+      <ol class="steps">
+        <li>Sort the values, e.g. annual income.</li>
+        <li>Try a cut-off <b>between each pair</b> of neighbouring values.</li>
+        <li>Score each cut-off with the impurity after the split.</li>
+        <li>Keep the best. Do this for <b>every feature</b>, then pick the overall winner.</li>
+      </ol>
+      <div class="card on"><p><b>Why trees need no scaling:</b> only the <b>order</b> of values matters. Income in rupees, dollars or thousands gives the same tree.</p></div>
+    </div>
+  </div>
+</section>
+<aside class="notes">For a numeric column, the candidate questions are "income ≤ some value". The tree sorts the values and tries every midpoint between neighbours. The bars underneath show the impurity after each candidate; the lowest bar wins. This explains why we do not scale features for trees: multiplying income by 1000 does not change the order of the values, so the best cut-off just moves with it. It also explains why outliers in features do no harm: a huge income simply sits on the far side of the cut.</aside></div>
+
+<!-- 13 REGRESSION TREES -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 2 · How a tree learns</div><h2>Regression trees: predicting a number</h2></div>
+  <div class="two" style="grid-template-columns:1fr 410px">
+    <div class="fig" data-fig="regFit"></div>
+    <div class="col">
+      <ul class="dots" style="font-size:18.5px">
+        <li>Same algorithm, different score: choose the cut that makes the values in each group <b>as close together as possible</b> (smallest spread).</li>
+        <li>Each leaf predicts the <b>average</b> of its group, so the prediction is a <span class="hl">staircase</span>.</li>
+        <li>Deeper tree means more, smaller steps.</li>
+        <li><b>Trap:</b> a tree cannot predict outside the range it saw. At 45 °C it still predicts the last step.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+<aside class="notes">Energy example: daily electricity demand against temperature. Demand is high on cold days (heating) and hot days (cooling). A depth-1 tree makes one cut and predicts two averages. A depth-3 tree makes up to eight steps and follows the U-shape. The fits are computed live from the points. Stress the extrapolation trap: if next summer is hotter than anything in the training data, the tree simply repeats the last step. Linear Regression would extend the trend; a tree cannot.</aside></div>
+
+<!-- 14 CART -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 2 · How a tree learns</div><h2>The CART algorithm: greedy and recursive</h2></div>
+  <div class="two" style="grid-template-columns:470px 1fr">
+    <div class="col">
+      <ol class="steps">
+        <li>Start with all training rows in the root.</li>
+        <li>Try every feature and every cut-off; keep the question with the <b>biggest gain</b>.</li>
+        <li>Split the rows into two child groups.</li>
+        <li><b>Repeat</b> steps 2–3 inside each child.</li>
+        <li><b>Stop</b> when a group is pure, too small, or the tree is deep enough. That group becomes a leaf.</li>
+      </ol>
+    </div>
+    <div class="col">
+      <div class="fig" data-fig="recursion"></div>
+      <div class="three" style="gap:14px">
+        <div class="card"><div class="tag">Greedy</div><p>Picks the best question <b>now</b>, never looks ahead. Fast, but not always the best tree overall.</p></div>
+        <div class="card"><div class="tag">Recursive</div><p>The same recipe runs again inside every child group.</p></div>
+        <div class="card"><div class="tag">Binary</div><p>Every question has exactly two answers: yes or no.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+<aside class="notes">CART stands for Classification And Regression Trees; it is the algorithm inside scikit-learn. The numbers in the diagram show the order of splits. Greedy means it never reconsiders an earlier question: if a slightly worse first question would have allowed much better questions later, CART will miss it. That is fine in practice, and later ensembles like Random Forest make up for it. Note step 5: without stopping rules, the tree keeps splitting until every leaf is pure. That is the problem of Part 3.</aside></div>
+
+<!-- 15 FULL TREE MEMORIZES -->
+<div class="frame"><section class="slide light has-strip">
+  <div class="head" style="margin-bottom:14px"><div class="kicker">Part 3 · Overfitting and control</div><h2>A fully grown tree memorizes</h2></div>
+  <div class="fig" data-fig="overfit"></div>
+  <div class="strip"><b>In the lab:</b> the unlimited bank tree grew 34 levels and 1,913 leaves: training ROC-AUC 1.00, cross-validation only 0.60.</div>
+</section>
+<aside class="notes">Both trees were trained on the same 160 noisy applicants. The left tree stops at depth 3 and draws a few big, sensible boxes. The right tree keeps splitting until every leaf is pure; it draws tiny boxes around individual noisy points. Look at the numbers under each plot: the full tree is perfect on training data but worse on 2,000 new applicants. In our bank lab the same thing happened at a larger scale. This is overfitting, or high variance: the model learned the noise.</aside></div>
+
+<!-- 16 DEPTH CURVE -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 3 · Overfitting and control</div><h2>Depth vs performance: the bias–variance picture</h2></div>
+  <div class="two" style="grid-template-columns:1fr 380px">
+    <div class="fig" data-fig="depthCurve"></div>
+    <div class="col">
+      <div class="card"><div class="tag">Shallow tree · high bias</div><p>Too few questions. Underfits: both scores low.</p></div>
+      <div class="card on"><div class="tag">Sweet spot</div><p>Validation score is highest, around depth 3–5 here.</p></div>
+      <div class="card"><div class="tag">Deep tree · high variance</div><p>Training keeps rising, validation falls. Overfits.</p></div>
+      <p class="cap">Real result from the lab: bank loan data, 5-fold cross-validation, score = ROC-AUC (higher is better).</p>
+    </div>
+  </div>
+</section>
+<aside class="notes">This is the actual validation curve from Part A of the notebook. Read it from left to right. At depth 1 the tree asks one question; both curves are low and equal: underfitting. Around depth 3 to 5 the validation score peaks. After that the training score keeps climbing towards 1.0 while the validation score falls. The gap between the two lines is the sign of overfitting. Depth is the main dial between bias and variance for a tree.</aside></div>
+
+<!-- 17 PRE-PRUNING -->
+<div class="frame"><section class="slide light has-strip">
+  <div class="head"><div class="kicker">Part 3 · Overfitting and control</div><h2>Pre-pruning: stop the tree early</h2></div>
+  <table>
+    <tr><th>Setting</th><th>In plain words</th><th>Effect of a larger value</th><th>Good starting range</th></tr>
+    <tr class="on"><td><code>max_depth</code></td><td>Maximum number of questions in a row</td><td>Deeper, more complex tree</td><td class="num">3 – 10</td></tr>
+    <tr class="on"><td><code>min_samples_leaf</code></td><td>Smallest group a leaf may hold</td><td>Smoother, more trustworthy leaves</td><td class="num">≈ 0.5–2% of rows</td></tr>
+    <tr><td><code>min_samples_split</code></td><td>A group needs at least this many rows to be split again</td><td>Fewer splits</td><td class="num">2× min_samples_leaf</td></tr>
+    <tr><td><code>max_leaf_nodes</code></td><td>Maximum number of final groups</td><td>More leaves allowed</td><td class="num">10 – 50</td></tr>
+    <tr><td><code>min_impurity_decrease</code></td><td>Split only if purity improves at least this much</td><td>Fewer, stronger splits</td><td class="num">0 – 0.01</td></tr>
+  </table>
+  <p class="lede" style="margin-top:18px;font-size:18.5px">For leaves, think about the business: would you trust a rule learned from <b>3 customers</b>? From <b>100</b>?</p>
+  <div class="strip"><b>In simple words:</b> pre-pruning sets house rules before the tree grows, so it cannot memorize individual customers.</div>
+</section>
+<aside class="notes">Pre-pruning means limiting the tree while it grows. The two settings that matter most are max_depth and min_samples_leaf; tune these first. min_samples_leaf is very intuitive for business audiences: a leaf is a rule like "applicants with low score and high debt default 87% of the time". If that rule is based on three people, nobody should trust it. With 14,000 training rows, a minimum of 100 per leaf is reasonable, and that is what the grid search chose in the lab.</aside></div>
+
+<!-- 18 POST-PRUNING -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 3 · Overfitting and control</div><h2>Post-pruning: grow fully, then cut back</h2></div>
+  <div class="two" style="grid-template-columns:1fr 430px">
+    <div class="col">
+      <div class="fig" data-fig="prune"></div>
+      <p class="cap" style="margin-top:0">Faded branches added little purity for their cost, so they are cut.</p>
+    </div>
+    <div class="col">
+      <div class="card on"><div class="tag">Cost-complexity pruning · <code>ccp_alpha</code></div>
+        <p style="font-size:18px">Think of <code>ccp_alpha</code> as a <b>price per leaf</b>. Every leaf must "pay for itself" by improving the fit enough. A higher price removes more branches.</p></div>
+      <ol class="steps" style="gap:7px">
+        <li style="font-size:17px">Grow the full tree.</li>
+        <li style="font-size:17px">scikit-learn lists every useful alpha (<code>cost_complexity_pruning_path</code>).</li>
+        <li style="font-size:17px">Pick the alpha with the best cross-validation score.</li>
+      </ol>
+      <table style="font-size:15px">
+        <tr><th>Bank lab</th><th>Leaves</th><th>CV ROC-AUC</th></tr>
+        <tr><td>No pruning</td><td class="num">1,913</td><td class="num">0.60</td></tr>
+        <tr class="on"><td>Best ccp_alpha</td><td class="num">17</td><td class="num">0.76</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+<aside class="notes">Post-pruning works the other way round from pre-pruning: let the tree grow fully, then remove the branches that are not worth keeping. The single setting ccp_alpha controls it. Zero means no pruning; larger values prune more. In the lab, pruning shrank the tree from 1,913 leaves to just 17 and raised the cross-validation score from 0.60 to 0.76. Fewer leaves and better generalization at the same time. Both pruning styles reach similar scores; pre-pruning is faster and easier to explain.</aside></div>
+
+<!-- 19 GRIDSEARCH -->
+<div class="frame"><section class="slide light">
+  <div class="head" style="margin-bottom:18px"><div class="kicker">Part 3 · Overfitting and control</div><h2>Tuning: GridSearchCV with K-fold</h2></div>
+  <div class="two" style="grid-template-columns:520px 1fr;gap:40px">
+    <div class="col">
+      <div class="fig" data-fig="heat"></div>
+      <p class="cap">Real CV ROC-AUC from the bank lab (class_weight = None). Settings work <b>together</b>: with large leaves, a deeper tree is safe.</p>
+    </div>
+    <div class="col">
+      <div class="fig" data-fig="kfold"></div>
+<pre><span class="n">param_grid</span> = {
+  <span class="s">"tree__max_depth"</span>: [<span class="k">3</span>, <span class="k">4</span>, <span class="k">5</span>, <span class="k">6</span>, <span class="k">8</span>],
+  <span class="s">"tree__min_samples_leaf"</span>: [<span class="k">20</span>, <span class="k">50</span>, <span class="k">100</span>, <span class="k">200</span>],
+  <span class="s">"tree__class_weight"</span>: [<span class="k">None</span>, <span class="s">"balanced"</span>],
+}
+<span class="n">grid</span> = GridSearchCV(pipe, param_grid, cv=<span class="k">5</span>,
+                    scoring=<span class="s">"roc_auc"</span>)
+grid.fit(X_train, y_train)   <span class="c"># test set untouched</span></pre>
+    </div>
+  </div>
+</section>
+<aside class="notes">We never pick settings by looking at the test set. GridSearchCV tries every combination, and for each one it runs 5-fold cross-validation inside the training data. The heatmap shows the real average scores. Notice the best cell is depth 8 with 100 rows per leaf, even though depth 8 alone overfitted on the previous curve. The leaf-size rule keeps the deeper tree honest. This is why we tune settings together, not one at a time. The tree__ prefix means "the step called tree inside the pipeline".</aside></div>
+
+<!-- 20 INSTABILITY -->
+<div class="frame"><section class="slide light has-strip">
+  <div class="head" style="margin-bottom:14px"><div class="kicker">Part 3 · Overfitting and control</div><h2>Instability: small change in data, different tree</h2></div>
+  <div class="fig" data-fig="unstable"></div>
+  <div class="strip"><b>The cure:</b> average many trees trained on different samples. That is a Random Forest (next lecture).</div>
+</section>
+<aside class="notes">Two random samples of 150 applicants from the same population. Same algorithm, same settings, yet the first question is different, and because every later question depends on the first one, the whole tree changes. This is the high-variance nature of trees. It matters for explainability too: if the rules change every time you retrain, a regulator will ask which rules are true. The standard fix is to combine many trees, which is exactly what Random Forest and boosting do.</aside></div>
+
+<!-- 21 DATA PREP -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 4 · Practice</div><h2>Data preparation for trees</h2></div>
+  <div class="three" style="grid-template-columns:repeat(3,1fr);gap:20px">
+    <div class="card on"><div class="tag">Not needed</div><h3>Scaling</h3><p>Trees compare values, they never measure distance. No <code>StandardScaler</code>. Unlike KNN and SVM.</p></div>
+    <div class="card"><div class="tag">Needed</div><h3>Encode categories</h3><p><b>OneHotEncoder</b> for categories without order (region, loan purpose).<br><b>OrdinalEncoder</b> when there is an order (High School &lt; Bachelor &lt; Master).</p></div>
+    <div class="card"><div class="tag">Needed</div><h3>Fill missing values</h3><p><code>SimpleImputer</code>: median for numbers, most frequent for categories. Add <code>add_indicator=True</code> when "missing" itself means something.</p></div>
+    <div class="card"><div class="tag">Usually fine</div><h3>Outliers</h3><p>A huge income just lands on the far side of a cut-off. No need to remove it.</p></div>
+    <div class="card"><div class="tag">Must remove</div><h3>IDs and leakage</h3><p>Loan IDs can be memorized. <b>Leakage</b> = information known only after the outcome, such as <code>recovery_amount</code>.</p></div>
+    <div class="card"><div class="tag">Example · health lab</div><h3>Missing on purpose</h3><p>HbA1c is mostly tested for diabetic patients. "Not tested" is a useful signal, so we keep it with an indicator column.</p></div>
+  </div>
+  <p class="lede" style="margin-top:26px;font-size:19px">Rule of thumb: anything that <b>learns from data</b> (imputers, encoders) goes <span class="hl">inside the pipeline</span>, so it only ever learns from training rows.</p>
+</section>
+<aside class="notes">Trees need less preparation than other models, but not none. Scaling is not needed. Categories must become numbers, and in scikit-learn missing values should be filled; recent versions can handle NaN in trees, but imputing inside a pipeline is clearer and portable. The most important item is the red one: drop IDs and leakage. In the lab, recovery_amount alone gives a perfect score of 1.00, which is a warning sign, because it is only known after a default happens.</aside></div>
+
+<!-- 22 PIPELINE -->
+<div class="frame"><section class="slide light">
+  <div class="head" style="margin-bottom:18px"><div class="kicker">Part 4 · Practice</div><h2>The proper pipeline: ColumnTransformer + tree</h2></div>
+  <div class="flow" style="margin-bottom:18px">
+    <div class="step">Raw data<small>18 columns, with gaps</small></div><span class="arr">→</span>
+    <div class="step" style="flex:2.2;text-align:left;align-items:flex-start">ColumnTransformer<small>numeric → median imputer<br>education → impute + OrdinalEncoder<br>categories → impute + OneHotEncoder</small></div><span class="arr">→</span>
+    <div class="step on">DecisionTreeClassifier<small>tuned depth and leaf size</small></div><span class="arr">→</span>
+    <div class="step">Prediction<small>probability of default</small></div>
+  </div>
+<pre style="font-size:14px"><span class="n">preprocess</span> = ColumnTransformer([
+    (<span class="s">"num"</span>, SimpleImputer(strategy=<span class="s">"median"</span>), numeric_features),
+    (<span class="s">"ord"</span>, Pipeline([(<span class="s">"impute"</span>, SimpleImputer(strategy=<span class="s">"most_frequent"</span>)),
+                      (<span class="s">"encode"</span>, OrdinalEncoder(categories=[[<span class="s">"High School"</span>, <span class="s">"Bachelor"</span>, <span class="s">"Master"</span>, <span class="s">"PhD"</span>]]))]), [<span class="s">"education"</span>]),
+    (<span class="s">"nom"</span>, Pipeline([(<span class="s">"impute"</span>, SimpleImputer(strategy=<span class="s">"most_frequent"</span>)),
+                      (<span class="s">"encode"</span>, OneHotEncoder(handle_unknown=<span class="s">"ignore"</span>))]), nominal_features),
+])
+<span class="n">pipe</span> = Pipeline([(<span class="s">"preprocess"</span>, preprocess), (<span class="s">"tree"</span>, DecisionTreeClassifier(random_state=<span class="k">42</span>))])</pre>
+  <p class="lede" style="margin-top:14px;font-size:17.5px">Columns are chosen <b>by name</b>. Imputers learn only from training folds, so there is <span class="hl">no leakage</span>. One object to tune, save and deploy.</p>
+</section>
+<aside class="notes">This is the exact preprocessing from the lab. Three reasons to always use a pipeline. First, no leakage: inside cross-validation the imputers are refitted on each training fold only. Second, columns are selected by name, so you cannot accidentally encode the wrong column, a bug we saw in an earlier Titanic notebook. Third, you save one object with joblib, and new raw data goes straight in. handle_unknown="ignore" protects you when a new region or product appears in production.</aside></div>
+
+<!-- 23 IMBALANCE -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 4 · Practice</div><h2>Imbalanced classes: <code style="font-size:.8em">class_weight="balanced"</code></h2></div>
+  <div class="two" style="grid-template-columns:430px 1fr">
+    <div class="col">
+      <p style="font-size:18.5px;line-height:1.5">Only <b>18%</b> of loans default and <b>15%</b> of patients are readmitted. A lazy model that always says "no" is 82% accurate, and it catches nobody.</p>
+      <div class="card on"><div class="tag">What class_weight does</div><p style="font-size:17px">Each defaulter counts about <b>4.5 times</b> as much as a repaid loan when the tree measures purity. The rare class can no longer be ignored.</p></div>
+      <p class="cap">Also: always use a <b>stratified</b> split, and tune the decision threshold (next slide).</p>
+    </div>
+    <div class="col">
+      <div class="fig" data-fig="cw"></div>
+      <p class="cap">Bank lab, test set, same tree (depth 6, leaves ≥ 100). Accuracy goes <b>down</b>, yet the model catches <b>twice as many</b> defaulters.</p>
+    </div>
+  </div>
+</section>
+<aside class="notes">Imbalance is normal in our sectors: defaults, fraud, readmissions and equipment failures are all rare. Without weighting, the tree finds that "repaid" is almost always the safe answer. With class_weight balanced, recall doubles from 31% to 65%. Precision drops, because we flag more good customers too, and accuracy falls from 84% to 74%. This is the right trade if missing a defaulter is expensive. It shows why accuracy is the wrong metric for these problems.</aside></div>
+
+<!-- 24 METRICS -->
+<div class="frame"><section class="slide light">
+  <div class="head" style="margin-bottom:18px"><div class="kicker">Part 4 · Practice</div><h2>Metrics that match the business</h2></div>
+  <div class="two" style="grid-template-columns:440px 1fr;gap:40px">
+    <div class="col">
+      <div class="fig" data-fig="cm"></div>
+      <p class="cap">Tuned bank tree on 3,600 test loans, cut-off 0.5. Test ROC-AUC 0.76.</p>
+    </div>
+    <div class="col">
+      <div class="fig" data-fig="thrTable"></div>
+      <div class="three" style="gap:12px">
+        <div class="card"><div class="tag">Banking</div><p><b>ROC-AUC</b> to rank risk; <b>recall</b> vs <b>precision</b> set by cost of each mistake.</p></div>
+        <div class="card"><div class="tag">Health</div><p><b>Recall</b> first: missing a high-risk patient is the costly error.</p></div>
+        <div class="card"><div class="tag">Energy</div><p>Regression: <b>MAE</b> or RMSE in MW. Faults: recall.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+<aside class="notes">Read the confusion matrix: of 653 real defaulters, the tree caught about 200 at the default cut-off of 0.5. Recall is about 30%. Lowering the cut-off flags more applicants: at 0.3, half of all defaulters are caught, and about half of the flagged applicants really default. The right cut-off is a business decision based on the cost of each kind of mistake, and in real projects you choose it on validation data, not on the test set. ROC-AUC summarizes ranking quality across all cut-offs.</aside></div>
+
+<!-- 25 FEATURE IMPORTANCE -->
+<div class="frame"><section class="slide light">
+  <div class="head" style="margin-bottom:18px"><div class="kicker">Part 4 · Practice</div><h2>Feature importance and its traps</h2></div>
+  <div class="two even" style="gap:36px">
+    <div class="card"><div class="tag">Impurity importance · <code>feature_importances_</code></div><p>How much each feature reduced impurity during training. Quick, but computed on <b>training</b> data.</p><div class="fig" data-fig="impBars"></div></div>
+    <div class="card on"><div class="tag">Permutation importance · test set</div><p>Shuffle one column and measure how much the test score drops. <b>More trustworthy.</b></p><div class="fig" data-fig="permBars"></div></div>
+  </div>
+  <div class="three" style="margin-top:16px;gap:16px">
+    <p style="font-size:16px;line-height:1.4"><b class="risk">Trap 1:</b> impurity importance favours numeric features with many possible cut-offs.</p>
+    <p style="font-size:16px;line-height:1.4"><b class="risk">Trap 2:</b> two correlated features share (or steal) importance from each other.</p>
+    <p style="font-size:16px;line-height:1.4"><b class="risk">Trap 3:</b> important ≠ causes. It shows what the model uses, not why customers default.</p>
+  </div>
+</section>
+<aside class="notes">Both charts come from the tuned bank tree. They agree on the top three: credit score, debt-to-income and late payments, which is reassuring. Impurity importance is built in and free, but it is measured on the training data and is biased towards numeric columns with many cut-offs. Permutation importance asks a cleaner question: if I scramble this column on new data, how much worse does the model get? Never present importance as cause and effect; that needs a proper causal study.</aside></div>
+
+<!-- 26 EXPLAINABILITY -->
+<div class="frame"><section class="slide light">
+  <div class="head" style="margin-bottom:18px"><div class="kicker">Part 4 · Practice</div><h2>Explainability: reading the rules</h2></div>
+  <div class="two" style="grid-template-columns:1fr 430px;gap:40px">
+    <div class="col">
+<pre style="font-size:14.5px"><span class="c"># Why was this applicant scored 46% risk?</span>
+credit_score      = <span class="k">610</span>    &gt;  <span class="k">599.5</span>
+debt_to_income    = <span class="k">48.0</span>   &gt;  <span class="k">42.85</span>
+credit_score      = <span class="k">610</span>    &lt;= <span class="k">660.5</span>
+employment_years  = <span class="k">2</span>      &lt;= <span class="k">10.5</span>
+debt_to_income    = <span class="k">48.0</span>   &lt;= <span class="k">53.15</span>
+<span class="n">→ leaf: 46% of similar past applicants defaulted</span></pre>
+<pre style="font-size:13.5px"><span class="c"># the whole tree as text rules (feature names shortened)</span>
+print(export_text(tree, feature_names=names, max_depth=<span class="k">3</span>))
+<span class="c">|--- credit_score &lt;= 599.50</span>
+<span class="c">|   |--- debt_to_income &lt;= 44.35 ...</span></pre>
+    </div>
+    <div class="col">
+      <h3>Why regulated sectors like trees</h3>
+      <ul class="dots" style="font-size:17.5px">
+        <li><b>Banking:</b> a lender often has to give the main reasons for a rejection. The path above <b>is</b> the reason.</li>
+        <li><b>Health:</b> clinicians trust a flag they can read: "2+ prior admissions and no follow-up booked".</li>
+        <li><b>Audit:</b> rules can be checked for unfair or illegal features.</li>
+      </ul>
+      <div class="card"><p><b>Only if the tree is small.</b> A depth-8 tree has up to 256 leaves; show the top levels and the path for each decision.</p></div>
+    </div>
+  </div>
+</section>
+<aside class="notes">This is the real decision path for the applicant from slide 5, printed by the last cell of Part A. In credit, customers and regulators often need the main reasons for an adverse decision, and a tree gives them directly. In health, a short readable rule builds clinician trust. Be honest about the limit: a deep tree is technically readable but practically not. For explanation, keep trees shallow, or explain one decision at a time with its path, as here.</aside></div>
+
+<!-- 27 SECTOR USES -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 4 · Practice</div><h2>Where decision trees are used</h2></div>
+  <div class="three">
+    <div class="card"><div class="tag">Banking & finance</div><h3>Risk and customers</h3>
+      <ul class="dots sm"><li>Credit scoring and loan approval rules</li><li>Fraud alert rules for card transactions</li><li>Customer churn and next-best offer</li><li>Collections: who to call first</li></ul>
+      <p><span class="chip on">lab: loan default</span></p></div>
+    <div class="card"><div class="tag">Health</div><h3>Patients and operations</h3>
+      <ul class="dots sm"><li>Readmission and deterioration risk</li><li>Triage and referral protocols</li><li>Appointment no-show prediction</li><li>Diagnosis support from test results</li></ul>
+      <p><span class="chip on">lab: 30-day readmission</span></p></div>
+    <div class="card"><div class="tag">Energy & utilities</div><h3>Assets and demand</h3>
+      <ul class="dots sm"><li>Load forecasting from weather and day type (regression)</li><li>Equipment fault detection from sensors</li><li>Electricity theft and meter anomalies</li><li>Customer payment default</li></ul>
+      <p><span class="chip">exercise: try a regressor</span></p></div>
+  </div>
+  <p class="lede" style="margin-top:24px;font-size:18.5px">In production, single trees are often the <b>explainable baseline</b>; Random Forest and gradient boosting (also trees) are used when accuracy matters most.</p>
+</section>
+<aside class="notes">Ask each sector group in the room for one problem from their own work that could be a tree. Banking and health are covered in the lab. For energy, the regression tree from slide 13 is the natural starting point: predict demand from temperature, hour, weekday and holiday flags. Point out the last line: in industry, the winning models on tabular data are usually ensembles of trees, so everything learned today carries over directly.</aside></div>
+
+<!-- 28 PROS CONS WHEN -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 4 · Practice</div><h2>Strengths, weaknesses, and when to use</h2></div>
+  <div class="three">
+    <div class="card"><div class="tag" style="color:var(--good-d)">Strengths</div>
+      <ul class="dots sm"><li>Easy to explain and draw</li><li>No scaling; little preparation</li><li>Handles numbers and categories</li><li>Captures non-linear patterns and interactions</li><li>Robust to feature outliers</li><li>Fast to train and predict</li></ul></div>
+    <div class="card"><div class="tag" style="color:var(--risk-d)">Weaknesses</div>
+      <ul class="dots sm"><li>Overfits if not controlled</li><li>Unstable: small data change, new tree</li><li>Staircase borders; diagonal patterns need many cuts</li><li>Cannot extrapolate beyond the training range</li><li>Usually less accurate than ensembles</li></ul></div>
+    <div class="card on"><div class="tag">Use a single tree when…</div>
+      <ul class="dots sm"><li>You must <b>explain</b> every decision</li><li>You need a quick, strong <b>baseline</b></li><li>You want to discover simple <b>rules</b> or segments</li><li>Data mixes types and has missing values</li></ul>
+      <p style="font-size:15.5px;color:var(--muted)">Need top accuracy? Move to Random Forest or boosting.</p></div>
+  </div>
+</section>
+<aside class="notes">Summarize the trade-offs. Compare with what they know: Logistic Regression is also explainable but assumes a straight-line relationship on the log-odds scale; KNN needs scaling and is slow on large data; SVM needs scaling and is hard to explain. A tree is the most readable of all, but on its own it is rarely the most accurate. That sets up the next lecture.</aside></div>
+
+<!-- 29 NEXT STEP -->
+<div class="frame"><section class="slide light">
+  <div class="head"><div class="kicker">Part 4 · Practice</div><h2>Next step: from one tree to a forest</h2></div>
+  <div class="fig" data-fig="forest"></div>
+  <div class="two even" style="margin-top:14px;gap:30px">
+    <div class="card"><div class="tag">Random Forest · bagging</div><p>Train <b>hundreds of trees</b>, each on a random sample of rows and features. They <b>vote</b>. Instability averages out.</p></div>
+    <div class="card"><div class="tag">Gradient Boosting · XGBoost, LightGBM</div><p>Train small trees <b>one after another</b>; each new tree fixes the errors of the previous ones. Often the most accurate on tabular data.</p></div>
+  </div>
+  <p class="lede" style="margin-top:22px;font-size:19px">Everything from today carries over: splits, impurity, depth, leaf size, pipelines, class weights and metrics.</p>
+</section>
+<aside class="notes">One tree is unstable and overfits; many trees are stable. Random Forest trains many deep trees on random samples and averages them, which directly fixes the instability we saw on slide 20. Boosting builds shallow trees in sequence, each correcting the last. Both reuse every concept from today: splits, impurity, depth, leaf size. Exercise 5 in the notebook swaps in a RandomForestClassifier so students can preview the improvement.</aside></div>
+
+<!-- 30 SUMMARY -->
+<div class="frame"><section class="slide dark" style="display:grid;grid-template-columns:1fr 470px;gap:40px;align-items:center">
+  <div class="col" style="gap:18px">
+    <div class="kicker">Summary</div>
+    <h2 style="font-size:46px">Seven things to remember</h2>
+    <ol class="steps" style="gap:8px">
+      <li style="font-size:18px">A tree is a learned checklist of <b>yes/no questions</b>.</li>
+      <li style="font-size:18px">It picks the question that makes groups <b>purest</b> (Gini or entropy).</li>
+      <li style="font-size:18px">Leaves predict a class share or an average; borders are <b>boxes</b>.</li>
+      <li style="font-size:18px">Unlimited trees <b>memorize</b>: control depth and leaf size, or prune.</li>
+      <li style="font-size:18px">Tune with <b>cross-validation</b> inside a <b>pipeline</b>; test once.</li>
+      <li style="font-size:18px">For rare outcomes use <b>class_weight</b>, recall, ROC-AUC, a chosen cut-off.</li>
+      <li style="font-size:18px">Small trees <b>explain</b> decisions; forests win on accuracy.</li>
+    </ol>
+  </div>
+  <div class="col" style="align-items:center;gap:14px">
+    <div class="fig" data-fig="end" style="width:100%"></div>
+    <p style="font-family:var(--display);font-size:40px;font-weight:700;color:var(--amber)">Questions?</p>
+    <p class="cap" style="text-align:center">Lab: <code>decision-tree-pipeline-lab.ipynb</code></p>
+  </div>
+</section>
+<aside class="notes">Recap the seven points, then open the floor. For the lab, students open the notebook in Anaconda, keep the two CSV files in the same folder, and run all cells. Part A covers banking end to end; Part B repeats the method on hospital data with two new ideas: a different leakage column and missing values that carry meaning. The exercises at the end are good homework.</aside></div>
+
+</main>
+
+<div class="notepanel" id="notepanel" hidden><b>Speaker notes</b><div id="notetext"></div></div>
+<div class="ui"><span id="count" hidden></span><button id="prev" aria-label="Previous slide">←</button><button id="next" aria-label="Next slide">→</button><button id="nbtn" title="Speaker notes (N)">Notes</button><button id="fbtn" title="Fullscreen (F)">Full</button></div>
+
+<script>
+/* ---------- palette & helpers ---------- */
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const LT={good:'#23885A',risk:'#C9472F',amber:'#D99A00',amberT:'#A26B00',ink:'#17251E',muted:'#5E6B63',goodL:'#E2F3E8',riskL:'#FBE4DD',line:'#CFCAB9',node:'#FFFFFF',frame:'#FFFFFF',stroke:'#fff'};
+const DK={good:'#5BD69A',risk:'#FF8A70',amber:'#FFC548',amberT:'#FFC548',ink:'#EAF3EC',muted:'#9DB3A6',goodL:'rgba(91,214,154,.17)',riskL:'rgba(255,138,112,.17)',line:'rgba(157,179,166,.45)',node:'rgba(255,255,255,.06)',frame:'rgba(255,255,255,.03)',stroke:'#0E1F18'};
+const MONO='JetBrains Mono,Consolas,monospace', SANS='Inter,Segoe UI,sans-serif';
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const gini=(k,n)=>n?2*(k/n)*(1-k/n):0;
+const pct=v=>Math.round(v*100)+'%';
+
+/* ---------- tree diagram renderer ---------- */
+function tree(spec,o){
+  const t=o.theme==='dark'?DK:LT,w=o.w||600,h=o.h||380,pad=o.pad??6,qw=o.qw||170,lw=o.lw||130,nh=o.nh||52,fs=o.fs||14;
+  let L=0,maxd=0;const nodes=[];
+  (function lay(n,d){n._d=d;maxd=Math.max(maxd,d);nodes.push(n);if(n.yes){lay(n.yes,d+1);lay(n.no,d+1);n._i=(n.yes._i+n.no._i)/2}else n._i=L++})(spec,0);
+  const wmax=Math.max(qw,lw);
+  const pL=o.padL??pad,X=i=>L>1?pL+wmax/2+i*(w-pL-pad-wmax)/(L-1):w/2, Y=d=>pad+nh/2+(maxd?d*(h-2*pad-nh)/maxd:0);
+  nodes.forEach(n=>{n._x=X(n._i);n._y=Y(n._d);n._w=n.w||(n.yes?qw:lw)});
+  let s=`<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" font-family="${SANS}">`;
+  if(o.back)s+=o.back(nodes,t);
+  for(const n of nodes)if(n.yes)for(const [c,lab] of [[n.yes,n.yl||'Yes'],[n.no,n.nl||'No']]){
+    const hot=c.hot,cut=c.cut,x1=n._x,y1=n._y+nh/2,x2=c._x,y2=c._y-nh/2;
+    s+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?t.amber:t.line}" stroke-width="${hot?4:2}" ${cut?'stroke-dasharray="4 5" opacity=".35"':''} ${o.dim&&!hot?'opacity=".45"':''}/>`;
+    if(o.labels!==false&&!cut){const mx=(x1+x2)/2,my=(y1+y2)/2;s+=`<text x="${mx+(x2<x1?-8:8)}" y="${my}" font-size="${fs-2}" font-family="${MONO}" text-anchor="${x2<x1?'end':'start'}" fill="${hot?t.amberT:t.muted}" font-weight="${hot?700:400}">${esc(lab)}</text>`}}
+  for(const n of nodes){const leaf=!n.yes,cls=n.cls,x=n._x-n._w/2,y=n._y-nh/2;
+    const fill=leaf?(cls==='risk'?t.riskL:cls==='good'?t.goodL:t.node):t.node, st=leaf?(cls==='risk'?t.risk:cls==='good'?t.good:t.line):t.amber;
+    const op=(o.dim&&!n.hot&&n._d>0)?'.45':n.cut?'.3':'1';
+    s+=`<g opacity="${op}"><rect x="${x}" y="${y}" width="${n._w}" height="${nh}" rx="${leaf?nh/2:9}" fill="${fill}" stroke="${n.hot?t.amber:st}" stroke-width="${n.hot?3.5:2}" ${n.cut?'stroke-dasharray="4 4"':''}/>`;
+    const lines=String(n.q||n.leaf||'').split('\n');
+    lines.forEach((ln,i)=>s+=`<text x="${n._x}" y="${n._y+(i-(lines.length-1)/2)*(fs+3)+fs*0.36}" font-size="${fs}" text-anchor="middle" fill="${t.ink}" font-weight="${leaf?700:500}">${esc(ln)}</text>`);
+    s+=`</g>`}
+  if(o.extra)s+=o.extra(nodes,t,{w,h,nh,X,Y,maxd});
+  return s+'</svg>'}
+
+/* ---------- CART (classification, 2 features) ---------- */
+function cart(P,o,d=0){const n=P.length,n1=P.reduce((a,p)=>a+p[2],0),node={n,p:n1/n};const ml=o.minLeaf||1;
+  if(d>=(o.maxDepth??99)||n1===0||n1===n||n<2*ml)return node;
+  const base=gini(n1,n);let best=null;
+  for(const f of[0,1]){const S=[...P].sort((a,b)=>a[f]-b[f]);let l1=0;
+    for(let i=0;i<n-1;i++){l1+=S[i][2];const nl=i+1;if(S[i][f]===S[i+1][f]||nl<ml||n-nl<ml)continue;
+      const imp=(nl*gini(l1,nl)+(n-nl)*gini(n1-l1,n-nl))/n;if(!best||imp<best.imp-1e-12)best={f,thr:(S[i][f]+S[i+1][f])/2,imp}}}
+  if(!best||best.imp>=base-1e-12)return node;
+  Object.assign(node,{f:best.f,thr:best.thr,l:cart(P.filter(p=>p[best.f]<=best.thr),o,d+1),r:cart(P.filter(p=>p[best.f]>best.thr),o,d+1)});return node}
+const predict=(m,p)=>{while(m.l)m=p[m.f]<=m.thr?m.l:m.r;return m.p};
+const nLeaves=m=>m.l?nLeaves(m.l)+nLeaves(m.r):1;
+const depthOf=m=>m.l?1+Math.max(depthOf(m.l),depthOf(m.r)):0;
+const accuracy=(m,P)=>P.filter(p=>(predict(m,p)>=.5?1:0)===p[2]).length/P.length;
+function gen(n,seed,noise,rule){const r=rng(seed),P=[];for(let i=0;i<n;i++){const x=r()*10,y=r()*10;let c=rule(x,y)?1:0;if(r()<noise)c=1-c;P.push([x,y,c])}return P}
+const RULE=(x,y)=>(x<4&&y>3)||(y>7.5&&x<7)||(x<1.5);
+const toScore=x=>Math.round(300+x*55), toDTI=y=>Math.round(y*7);
+
+/* region plot: x = credit score, y = debt-to-income, both 0..10 internally */
+function regions(o){const t=o.theme==='dark'?DK:LT,w=o.w||560,h=o.h||420,pl=o.pl??40,pb=o.pb??36,pr=8,pt=8;
+  const sx=x=>pl+x/10*(w-pl-pr),sy=y=>h-pb-y/10*(h-pt-pb);
+  let s=`<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" font-family="${MONO}"><rect x="${sx(0)}" y="${sy(10)}" width="${sx(10)-sx(0)}" height="${sy(0)-sy(10)}" fill="${t.frame}" stroke="${t.line}"/>`;
+  let cuts='';
+  if(o.model)(function rec(m,x0,x1,y0,y1){if(!m.l){const pur=Math.abs(m.p-.5)*2;s+=`<rect x="${sx(x0)}" y="${sy(y1)}" width="${sx(x1)-sx(x0)}" height="${sy(y0)-sy(y1)}" fill="${m.p>=.5?t.risk:t.good}" opacity="${(0.10+0.22*pur).toFixed(2)}"/>`;return}
+    if(m.f===0){cuts+=`<line x1="${sx(m.thr)}" y1="${sy(y0)}" x2="${sx(m.thr)}" y2="${sy(y1)}" stroke="${t.amber}" stroke-width="${o.cw||2.5}"/>`;rec(m.l,x0,m.thr,y0,y1);rec(m.r,m.thr,x1,y0,y1)}
+    else{cuts+=`<line x1="${sx(x0)}" y1="${sy(m.thr)}" x2="${sx(x1)}" y2="${sy(m.thr)}" stroke="${t.amber}" stroke-width="${o.cw||2.5}"/>`;rec(m.l,x0,x1,y0,m.thr);rec(m.r,x0,x1,m.thr,y1)}})(o.model,0,10,0,10);
+  s+=cuts;
+  for(const p of o.pts||[])s+=`<circle cx="${sx(p[0]).toFixed(1)}" cy="${sy(p[1]).toFixed(1)}" r="${o.r||4.5}" fill="${p[2]?t.risk:t.good}" stroke="${t.stroke}" stroke-width="1.2"/>`;
+  s+=`<text x="${sx(5)}" y="${h-10}" font-size="13" text-anchor="middle" fill="${t.muted}">credit score → (${toScore(0)} to ${toScore(10)})</text>`;
+  s+=`<text transform="translate(${pl-14},${sy(5)}) rotate(-90)" font-size="13" text-anchor="middle" fill="${t.muted}">debt-to-income →</text>`;
+  if(o.extra)s+=o.extra(sx,sy,t);
+  return s+'</svg>'}
+
+/* ---------- CART regression (1 feature) ---------- */
+function cartR(P,o,d=0){const n=P.length,mean=P.reduce((a,p)=>a+p[1],0)/n,node={n,v:mean};
+  if(d>=o.maxDepth||n<2*o.minLeaf)return node;const S=[...P].sort((a,b)=>a[0]-b[0]);let tot=0,tot2=0;S.forEach(p=>{tot+=p[1];tot2+=p[1]*p[1]});
+  let l=0,l2=0,best=null;for(let i=0;i<n-1;i++){l+=S[i][1];l2+=S[i][1]**2;const nl=i+1,nr=n-nl;if(nl<o.minLeaf||nr<o.minLeaf||S[i][0]===S[i+1][0])continue;
+    const sse=(l2-l*l/nl)+((tot2-l2)-(tot-l)**2/nr);if(!best||sse<best.sse)best={sse,thr:(S[i][0]+S[i+1][0])/2}}
+  if(!best)return node;node.thr=best.thr;node.l=cartR(S.filter(p=>p[0]<=best.thr),o,d+1);node.r=cartR(S.filter(p=>p[0]>best.thr),o,d+1);return node}
+function steps(m,a,b,out=[]){if(!m.l){out.push([a,b,m.v]);return out}steps(m.l,a,m.thr,out);steps(m.r,m.thr,b,out);return out}
+
+/* ---------- data for demos ---------- */
+const P7=gen(140,5,0.04,RULE), M7=cart(P7,{maxDepth:3,minLeaf:4});
+const TR=gen(160,21,0.17,RULE), TE=gen(2000,99,0.17,RULE);
+const M3=cart(TR,{maxDepth:3,minLeaf:5}), MF=cart(TR,{});
+const RULE2=(x,y)=>x<5&&y>5;
+const SA=gen(150,3,0.14,RULE2), MA=cart(SA,{maxDepth:2,minLeaf:8});
+let SB,MB;for(let sd=4;sd<200;sd++){SB=gen(150,sd,0.14,RULE2);MB=cart(SB,{maxDepth:2,minLeaf:8});if(MB.f!==MA.f)break}
+const rootText=m=>m.f===0?`credit score ≤ ${toScore(m.thr)}?`:`debt-to-income ≤ ${toDTI(m.thr)}%?`;
+const WORK=[['Low','No','Self-emp',1],['Low','No','Salaried',1],['Low','Yes','Self-emp',1],['Low','No','Salaried',1],['Low','Yes','Salaried',0],
+            ['High','No','Self-emp',0],['High','No','Salaried',0],['High','Yes','Salaried',0],['High','Yes','Self-emp',0],['High','No','Salaried',0]];
+const INCOME=[[18,1],[22,1],[25,1],[29,0],[31,1],[36,1],[42,0],[47,0],[51,1],[58,0],[64,0],[75,0]];
+const ENERGY=(()=>{const r=rng(17),P=[];for(let i=0;i<90;i++){const tc=-5+r()*43,u1=r()||1e-9,u2=r(),z=Math.sqrt(-2*Math.log(u1))*Math.cos(6.2832*u2);P.push([tc,560+0.5*(tc-17)**2+38*z])}return P})();
+
+/* real numbers from the bank lab (computed in Python, see notebook) */
+const VC={d:[1,2,3,4,5,6,8,10,12,15,20],train:[0.657,0.713,0.753,0.762,0.775,0.784,0.815,0.851,0.894,0.949,0.993],cv:[0.657,0.712,0.751,0.752,0.751,0.746,0.721,0.683,0.623,0.57,0.572]};
+const GRID={depth:[3,4,5,6,8],leaf:[20,50,100,200],v:[[0.751,0.751,0.751,0.752],[0.756,0.756,0.756,0.757],[0.758,0.758,0.762,0.761],[0.756,0.761,0.767,0.77],[0.748,0.762,0.771,0.771]]};
+const CM=[[2826,121],[454,199]];
+const THR=[[0.2,0.631,0.388,0.295],[0.3,0.519,0.471,0.2],[0.4,0.435,0.549,0.144],[0.5,0.305,0.622,0.089],[0.6,0.243,0.66,0.067]];
+const PERM=[["credit_score",0.1055],["debt_to_income",0.0322],["late_payments_12m",0.0192],["employment_years",0.011],["interest_rate",0.0078],["existing_loans",0.0041],["age",0.0011]];
+const IMP=[["credit_score",0.626],["debt_to_income",0.206],["late_payments_12m",0.042],["employment_years",0.038],["existing_loans",0.021],["age",0.017],["credit_utilization",0.016]];
+const CW={none:[0.305,0.646,0.844],bal:[0.652,0.38,0.744]};
+
+function barsHTML(rows,max,color,fmt){return `<div class="bars">${rows.map(([k,v])=>`<div class="bar"><span>${esc(k)}</span><div class="track"><i style="width:${(v/max*100).toFixed(1)}%;background:${color}"></i></div><span>${fmt(v)}</span></div>`).join('')}</div>`}
+
+/* ---------- figures ---------- */
+const FIG={
+ title:()=>tree({q:'Credit score ≤ 600?',yes:{q:'Debt-to-income\n≤ 44%?',yes:{leaf:'51% default',cls:'risk'},no:{leaf:'87% default',cls:'risk'}},no:{q:'Debt-to-income\n≤ 43%?',yes:{leaf:'10% default',cls:'good'},no:{leaf:'35% default',cls:'good'}}},
+   {theme:'dark',w:560,h:400,qw:190,lw:124,nh:56,fs:15}),
+ end:()=>tree({q:'Pure enough?',yes:{leaf:'Leaf',cls:'good'},no:{q:'Ask another\nquestion',yes:{leaf:'Leaf',cls:'risk'},no:{leaf:'Leaf',cls:'good'}}},{theme:'dark',w:420,h:240,qw:160,lw:100,nh:48,fs:14,labels:false}),
+ loan:()=>tree({q:'Credit score\nbelow 600?',yes:{q:'Debt-to-income\nabove 45%?',yes:{leaf:'Reject',cls:'risk'},no:{leaf:'Approve',cls:'good'}},no:{q:'More than 2 late\npayments last year?',yes:{leaf:'Reject',cls:'risk'},no:{leaf:'Approve',cls:'good'}}},
+   {w:660,h:430,qw:200,lw:130,nh:60,fs:15.5}),
+ anatomy:()=>tree({id:'root',q:'Credit score ≤ 600?',yes:{id:'dec',q:'Debt-to-income\n≤ 44%?',yes:{id:'leaf',leaf:'Default',cls:'risk'},no:{leaf:'Default',cls:'risk'}},no:{q:'Late payments\n≤ 2?',yes:{leaf:'Repay',cls:'good'},no:{leaf:'Default',cls:'risk'}}},
+   {w:700,h:470,pad:10,padL:70,qw:180,lw:110,nh:56,fs:15,back:(N,t)=>{let s='';const o=N.find(n=>n.id==='root'),ys=[...new Set(N.map(n=>n._y))];
+     ys.forEach((y,i)=>{s+=`<text x="4" y="${y+4}" font-size="12" font-family="${MONO}" fill="${t.muted}">depth ${i}</text><line x1="62" y1="${y}" x2="${700}" y2="${y}" stroke="${t.line}" stroke-dasharray="2 6" opacity=".6"/>`});return s},
+    extra:(N,t)=>{const r=N.find(n=>n.id==='root'),d=N.find(n=>n.id==='dec'),l=N.find(n=>n.id==='leaf');const lab=(x,y,txt,anchor)=>`<text x="${x}" y="${y}" font-size="14" font-family="${MONO}" font-weight="600" fill="${t.amberT}" text-anchor="${anchor||'start'}" stroke="#FAF7F0" stroke-width="5" paint-order="stroke">${txt}</text>`;
+      const mx=(d._x+d.yes._x)/2,my=(d._y+d.yes._y)/2;
+      return lab(r._x+r._w/2+12,r._y+5,'← root node')+lab(d._x+d._w/2+10,d._y-30,'decision node')+`<circle cx="${mx}" cy="${my}" r="5" fill="${t.amber}"/>`+lab(mx-12,my+20,'branch','end')+lab(l._x,l._y+50,'leaf node','middle')}}),
+ walk:()=>tree({q:'Credit score ≤ 600?',hot:true,yes:{leaf:'55% default\n(13% of loans)',cls:'risk'},no:{hot:true,q:'Debt-to-income\n≤ 43%?',yes:{leaf:'10% default',cls:'good'},no:{hot:true,q:'Credit score\n≤ 660?',yes:{hot:true,leaf:'2 more questions\n→ 46% default',cls:'risk',w:170},no:{leaf:'more\nquestions…',cls:''}}}},
+   {w:690,h:420,qw:180,lw:150,nh:58,fs:15,dim:true}),
+ clsTree:()=>tree({q:'Prior admissions\n≥ 2?',yes:{q:'Follow-up\nbooked?',yes:{leaf:'Yes: 22%',cls:'good'},no:{leaf:'Yes: 41%',cls:'risk'}},no:{leaf:'Yes: 9%',cls:'good'}},{w:520,h:250,qw:160,lw:112,nh:52,fs:14}),
+ regTree:()=>tree({q:'Temperature\n≤ 5 °C?',yes:{leaf:'820 MW',cls:''},no:{q:'Temperature\n≤ 28 °C?',yes:{leaf:'610 MW',cls:''},no:{leaf:'790 MW',cls:''}}},{w:520,h:250,qw:160,lw:112,nh:52,fs:14}),
+ boxes:()=>{const s=regions({w:640,h:470,pts:P7,model:M7});return s+`<p class="cap">Depth-3 tree trained live on these ${P7.length} applicants: ${nLeaves(M7)} boxes, training accuracy ${pct(accuracy(M7,P7))}.</p>`},
+ purity:()=>{const W=1136,H=250,t=LT,r=rng(4);let s=`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="${MONO}">`;
+   const box=(x,w,title,k,n,sub,on)=>{s+=`<rect x="${x}" y="30" width="${w}" height="${H-70}" rx="14" fill="#fff" stroke="${on?t.amber:t.line}" stroke-width="${on?3:1.5}"/><text x="${x+w/2}" y="20" font-size="14" text-anchor="middle" fill="${t.ink}" font-weight="600">${title}</text><text x="${x+w/2}" y="${H-14}" font-size="13" text-anchor="middle" fill="${t.muted}">${sub}</text>`;
+     const cols=5,cw=(w-40)/cols;for(let i=0;i<n;i++){const cx=x+20+cw*(i%cols)+cw/2,cy=62+Math.floor(i/cols)*36;s+=`<circle cx="${cx}" cy="${cy}" r="11" fill="${i<k?t.risk:t.good}" stroke="#fff" stroke-width="1.5"/>`}};
+   box(0,230,'Pure',0,10,'Gini 0.00 · certain');box(260,230,'Mostly pure',2,10,'Gini 0.32');box(520,230,'Mixed',5,10,'Gini 0.50 · coin flip');
+   s+=`<text x="${798}" y="20" font-size="14" fill="${t.ink}" font-weight="600">One good question</text>`;
+   box(790,180,'',5,10,'before: 0.50');
+   s+=`<path d="M976 125 H994" stroke="${t.amber}" stroke-width="3"/><path d="M1000 125 l-10 -6 v12z" fill="${t.amber}"/>`;
+   const mini=(x,k,n,y)=>{s+=`<rect x="${x}" y="${y}" width="128" height="78" rx="10" fill="#fff" stroke="${t.amber}" stroke-width="2"/>`;for(let i=0;i<n;i++){s+=`<circle cx="${x+18+(i%5)*23}" cy="${y+22+Math.floor(i/5)*30}" r="9" fill="${i<k?t.risk:t.good}" stroke="#fff" stroke-width="1.5"/>`}};
+   mini(1006,4,5,30);mini(1006,1,5,122);s+=`<text x="${1070}" y="${H-14}" font-size="13" text-anchor="middle" fill="${t.muted}">after: 0.32 each</text>`;
+   return s+'</svg>'},
+ giniCurve:()=>{const w=640,h=420,pl=60,pr=20,pt=24,pb=56,t=LT,sx=x=>pl+x*(w-pl-pr),sy=y=>h-pb-y/0.55*(h-pt-pb);
+   let s=`<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" font-family="${MONO}"><rect x="${sx(0)}" y="${sy(.55)}" width="${sx(1)-sx(0)}" height="${sy(0)-sy(.55)}" fill="#fff" stroke="${t.line}"/>`;
+   for(const y of[0,.1,.2,.3,.4,.5])s+=`<line x1="${sx(0)}" y1="${sy(y)}" x2="${sx(1)}" y2="${sy(y)}" stroke="${t.line}" opacity=".5"/><text x="${sx(0)-8}" y="${sy(y)+4}" font-size="12" text-anchor="end" fill="${t.muted}">${y.toFixed(1)}</text>`;
+   for(const x of[0,.25,.5,.75,1])s+=`<text x="${sx(x)}" y="${sy(0)+20}" font-size="12" text-anchor="middle" fill="${t.muted}">${x*100}%</text>`;
+   let d='';for(let x=0;x<=1.0001;x+=0.01)d+=(d?'L':'M')+sx(x).toFixed(1)+' '+sy(2*x*(1-x)).toFixed(1);s+=`<path d="${d}" fill="none" stroke="${t.amber}" stroke-width="4"/>`;
+   const pt_=(x,lab,dy,col,anchor)=>{const y=2*x*(1-x);s+=`<circle cx="${sx(x)}" cy="${sy(y)}" r="7" fill="${col||t.ink}" stroke="#fff" stroke-width="2"/><text x="${sx(x)+(anchor==='end'?-12:anchor==='middle'?0:12)}" y="${sy(y)+dy}" font-size="13" text-anchor="${anchor||'start'}" fill="${col||t.ink}" font-weight="600" stroke="#fff" stroke-width="4" paint-order="stroke">${lab}</text>`};
+   pt_(0,'pure',-12,t.good,'start');pt_(0.1,'10% default',-4,t.ink,'start');pt_(0.18,'our bank 18%',22,t.risk,'start');pt_(0.5,'50/50 · most mixed',-16,t.ink,'middle');pt_(1,'pure',-12,t.risk,'end');
+   s+=`<text x="${sx(.5)}" y="${h-10}" font-size="13.5" text-anchor="middle" fill="${t.ink}">share of defaulters in the group →</text><text transform="translate(18,${sy(.27)}) rotate(-90)" font-size="13.5" text-anchor="middle" fill="${t.ink}">Gini impurity →</text>`;
+   return s+'</svg>'},
+ entropyCurve:()=>{const w=520,h=230,pl=44,pr=14,pt=12,pb=40,t=LT,sx=x=>pl+x*(w-pl-pr),sy=y=>h-pb-y*(h-pt-pb);
+   const H=x=>x<=0||x>=1?0:-(x*Math.log2(x)+(1-x)*Math.log2(1-x));
+   let s=`<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" font-family="${MONO}"><rect x="${sx(0)}" y="${sy(1)}" width="${sx(1)-sx(0)}" height="${sy(0)-sy(1)}" fill="#fff" stroke="${t.line}"/>`;
+   for(const y of[0,.5,1])s+=`<text x="${sx(0)-6}" y="${sy(y)+4}" font-size="11" text-anchor="end" fill="${t.muted}">${y}</text>`;
+   const line=(f,col,dash)=>{let d='';for(let x=0;x<=1.0001;x+=0.01)d+=(d?'L':'M')+sx(x).toFixed(1)+' '+sy(f(x)).toFixed(1);return `<path d="${d}" fill="none" stroke="${col}" stroke-width="3.5" ${dash?'stroke-dasharray="7 6"':''}/>`};
+   s+=line(H,t.good)+line(x=>2*x*(1-x),t.amber,true);
+   s+=`<text x="${sx(.5)}" y="${sy(1)+18}" font-size="13" text-anchor="middle" fill="${t.good}" font-weight="600">entropy (max 1)</text><text x="${sx(.5)}" y="${sy(.5)+20}" font-size="13" text-anchor="middle" fill="${t.amberT}" font-weight="600">Gini (max 0.5)</text>`;
+   s+=`<text x="${sx(0)}" y="${h-12}" font-size="12" fill="${t.muted}">0% default</text><text x="${sx(1)}" y="${h-12}" font-size="12" text-anchor="end" fill="${t.muted}">100%</text><text x="${sx(.5)}" y="${h-12}" font-size="12" text-anchor="middle" fill="${t.muted}">50%</text>`;
+   return s+'</svg>'},
+ gainBars:()=>{const t=LT,w=520,h=200,sx=v=>170+v/0.5*280;let s=`<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" font-family="${MONO}">`;
+   const bar=(y,lab,v,col,txt)=>{s+=`<text x="160" y="${y+20}" font-size="14" text-anchor="end" fill="${t.ink}">${lab}</text><rect x="170" y="${y}" width="${sx(v)-170}" height="30" rx="5" fill="${col}"/><text x="${sx(v)+8}" y="${y+20}" font-size="14" fill="${t.ink}" font-weight="600">${txt}</text>`};
+   bar(10,'before',0.48,t.risk,'0.48');bar(60,'after (avg)',0.16,t.good,'0.16');
+   s+=`<rect x="${sx(0.16)}" y="110" width="${sx(.48)-sx(.16)}" height="30" rx="5" fill="${t.amber}"/><text x="160" y="130" font-size="14" text-anchor="end" fill="${t.ink}" font-weight="700">gain</text><text x="${sx(.48)+8}" y="130" font-size="14" fill="${t.amberT}" font-weight="700">0.32</text>`;
+   s+=`<line x1="${sx(.16)}" y1="70" x2="${sx(.16)}" y2="145" stroke="${t.muted}" stroke-dasharray="3 4"/><line x1="${sx(.48)}" y1="20" x2="${sx(.48)}" y2="145" stroke="${t.muted}" stroke-dasharray="3 4"/>`;
+   s+=`<text x="170" y="180" font-size="12.5" fill="${t.muted}">Question: credit score low? (see slide 11)</text>`;return s+'</svg>'},
+ workedTable:()=>`<table style="font-size:14.5px"><tr><th>#</th><th>Credit</th><th>Guarantor</th><th>Employment</th><th>Outcome</th></tr>${WORK.map((r,i)=>`<tr><td class="num">${i+1}</td><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]?'<span class="risk">Default</span>':'<span class="good">Repaid</span>'}</td></tr>`).join('')}</table>`,
+ worked:()=>{const cands=[['Credit score low?',0,'Low','High'],['Has a guarantor?',1,'Yes','No'],['Self-employed?',2,'Self-emp','Salaried']];
+   const res=cands.map(([q,f,a,b])=>{const A=WORK.filter(r=>r[f]===a),B=WORK.filter(r=>r[f]===b),ka=A.filter(r=>r[3]).length,kb=B.filter(r=>r[3]).length;
+     const ga=gini(ka,A.length),gb=gini(kb,B.length),after=(A.length*ga+B.length*gb)/WORK.length;return{q,a,b,A,B,ka,kb,ga,gb,after}});
+   const before=gini(WORK.filter(r=>r[3]).length,WORK.length),best=Math.min(...res.map(r=>r.after));
+   const dots=(G)=>G.map(r=>`<span class="dot ${r[3]?'r':'g'}"></span>`).join('');
+   return `<div style="display:flex;flex-direction:column;gap:12px">${res.map(r=>`<div class="card ${r.after===best?'on':''}" style="padding:12px 16px;gap:7px">
+     <div class="score"><b style="font-family:var(--body);font-size:17px">${r.q}</b><span>${r.after===best?'<b class="hl">✓ best question</b>':''}</span></div>
+     <div class="cand"><div class="grp"><b>${r.a} · ${r.A.length} people · impurity ${r.ga.toFixed(2)}</b>${dots(r.A)}</div><div class="grp"><b>${r.b} · ${r.B.length} people · impurity ${r.gb.toFixed(2)}</b>${dots(r.B)}</div></div>
+     <div class="score"><span>impurity after: <b>${r.after.toFixed(2)}</b></span><span>gain: <b>${(before-r.after).toFixed(2)}</b></span></div>
+     <div class="meter"><i style="width:${(r.after/0.5*100).toFixed(0)}%"></i></div></div>`).join('')}</div>`},
+ thresh:()=>{const t=LT,w=700,h=440,pl=30,pr=30,sx=v=>pl+(v-12)/(80-12)*(w-pl-pr);const P=INCOME,n=P.length,k=P.filter(p=>p[1]).length;
+   const C=[];for(let i=0;i<n-1;i++){const thr=(P[i][0]+P[i+1][0])/2,L=P.slice(0,i+1),R=P.slice(i+1),kl=L.filter(p=>p[1]).length,kr=R.filter(p=>p[1]).length;C.push({thr,imp:(L.length*gini(kl,L.length)+R.length*gini(kr,R.length))/n})}
+   const best=C.reduce((a,b)=>b.imp<a.imp?b:a);
+   let s=`<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" font-family="${MONO}">`;
+   s+=`<text x="${pl}" y="18" font-size="13" fill="${t.muted}">annual income (thousands), sorted</text><line x1="${pl}" y1="80" x2="${w-pr}" y2="80" stroke="${t.muted}" stroke-width="1.5"/>`;
+   C.forEach(c=>s+=`<line x1="${sx(c.thr)}" y1="48" x2="${sx(c.thr)}" y2="112" stroke="${c===best?t.amber:t.line}" stroke-width="${c===best?3.5:1.5}" stroke-dasharray="${c===best?'':'4 4'}"/>`);
+   P.forEach(p=>s+=`<circle cx="${sx(p[0])}" cy="80" r="10" fill="${p[1]?t.risk:t.good}" stroke="#fff" stroke-width="2"/><text x="${sx(p[0])}" y="134" font-size="12" text-anchor="middle" fill="${t.ink}">${p[0]}</text>`);
+   s+=`<text x="${sx(best.thr)}" y="40" font-size="13" text-anchor="middle" fill="${t.amberT}" font-weight="700">best cut: income ≤ ${best.thr}k</text>`;
+   const by=190,bh=200,sy=v=>by+bh-v/0.5*bh;s+=`<text x="${pl}" y="${by-14}" font-size="13" fill="${t.muted}">impurity after each candidate cut (lower is better)</text>`;
+   for(const v of[0,.25,.5])s+=`<line x1="${pl}" y1="${sy(v)}" x2="${w-pr}" y2="${sy(v)}" stroke="${t.line}" opacity=".6"/><text x="${pl-4}" y="${sy(v)+4}" font-size="11" text-anchor="end" fill="${t.muted}">${v}</text>`;
+   C.forEach(c=>s+=`<rect x="${sx(c.thr)-11}" y="${sy(c.imp)}" width="22" height="${by+bh-sy(c.imp)}" rx="3" fill="${c===best?t.amber:'#C9C3B0'}"/><text x="${sx(c.thr)}" y="${sy(c.imp)-6}" font-size="11" text-anchor="middle" fill="${c===best?t.amberT:t.muted}" font-weight="${c===best?700:400}">${c.imp.toFixed(2)}</text>`);
+   return s+'</svg>'},
+ regFit:()=>{const t=LT,w=680,h=450,pl=56,pr=16,pt=14,pb=46,x0=-5,x1=45,y0=420,y1=1060,sx=x=>pl+(x-x0)/(x1-x0)*(w-pl-pr),sy=y=>h-pb-(y-y0)/(y1-y0)*(h-pt-pb);
+   const m1=cartR(ENERGY,{maxDepth:1,minLeaf:5}),m3=cartR(ENERGY,{maxDepth:3,minLeaf:5});
+   let s=`<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" font-family="${MONO}"><rect x="${sx(x0)}" y="${sy(y1)}" width="${sx(x1)-sx(x0)}" height="${sy(y0)-sy(y1)}" fill="#fff" stroke="${t.line}"/>`;
+   const xmax=Math.max(...ENERGY.map(p=>p[0]));s+=`<rect x="${sx(xmax)}" y="${sy(y1)}" width="${sx(x1)-sx(xmax)}" height="${sy(y0)-sy(y1)}" fill="rgba(201,71,47,.07)"/><text x="${(sx(xmax)+sx(x1))/2}" y="${sy(y1)+18}" font-size="11.5" text-anchor="middle" fill="${t.risk}">no data</text>`;
+   for(const x of[0,10,20,30,40])s+=`<text x="${sx(x)}" y="${sy(y0)+18}" font-size="12" text-anchor="middle" fill="${t.muted}">${x}</text>`;
+   for(const y of[500,700,900])s+=`<text x="${sx(x0)-6}" y="${sy(y)+4}" font-size="12" text-anchor="end" fill="${t.muted}">${y}</text><line x1="${sx(x0)}" y1="${sy(y)}" x2="${sx(x1)}" y2="${sy(y)}" stroke="${t.line}" opacity=".5"/>`;
+   ENERGY.forEach(p=>s+=`<circle cx="${sx(p[0]).toFixed(1)}" cy="${sy(p[1]).toFixed(1)}" r="4.2" fill="#6F8F80" opacity=".75"/>`);
+   const draw=(m,col,sw,dash)=>{const S=steps(m,x0,x1);let d='';S.forEach(([a,b,v],i)=>{d+=(i?'L':'M')+sx(a).toFixed(1)+' '+sy(v).toFixed(1)+' L'+sx(b).toFixed(1)+' '+sy(v).toFixed(1)});return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${sw}" ${dash?'stroke-dasharray="8 6"':''}/>`};
+   s+=draw(m1,t.muted,2.5,true)+draw(m3,t.amber,4);
+   s+=`<text x="${sx(x0)+10}" y="${sy(y1)+20}" font-size="13" fill="${t.amberT}" font-weight="700">━ depth 3 (up to 8 steps)</text><text x="${sx(x0)+10}" y="${sy(y1)+40}" font-size="13" fill="${t.muted}">╍ depth 1 (2 steps)</text>`;
+   s+=`<text x="${sx(20)}" y="${h-8}" font-size="13.5" text-anchor="middle" fill="${t.ink}">temperature (°C) →</text><text transform="translate(16,${sy(740)}) rotate(-90)" font-size="13.5" text-anchor="middle" fill="${t.ink}">daily demand (MW) →</text>`;
+   return s+'</svg>'},
+ recursion:()=>tree({q:'① best question\nfor all rows',yes:{q:'② best question\nfor left group',yes:{leaf:'leaf',cls:'risk'},no:{q:'④ …',yes:{leaf:'leaf',cls:'good'},no:{leaf:'leaf',cls:'risk'}}},no:{q:'③ best question\nfor right group',yes:{leaf:'leaf',cls:'good'},no:{leaf:'pure → stop',cls:'good'}}},
+   {w:660,h:310,qw:170,lw:96,nh:50,fs:13.5}),
+ overfit:()=>{const a3=accuracy(M3,TR),t3=accuracy(M3,TE),af=accuracy(MF,TR),tf=accuracy(MF,TE);
+   const pan=(m,title,a,te,lv,dp)=>`<div class="col" style="gap:4px"><h3 style="font-size:20px">${title}</h3>${regions({w:540,h:400,pts:TR,model:m,cw:m===MF?1.3:2.5,r:4})}
+     <p style="font-family:var(--mono);font-size:14.5px">depth ${dp} · ${lv} leaves · train <b>${pct(a)}</b> · new data <b class="${te<t3?'risk':'good'}">${pct(te)}</b></p></div>`;
+   return `<div class="two even" style="gap:44px">${pan(M3,'Depth 3: big, sensible boxes',a3,t3,nLeaves(M3),depthOf(M3))}${pan(MF,'Unlimited: a box around every point',af,tf,nLeaves(MF),depthOf(MF))}</div>`},
+ depthCurve:()=>{const t=LT,w=700,h=460,pl=60,pr=20,pt=20,pb=56,sx=d=>pl+(d-1)/19*(w-pl-pr),y0=0.55,y1=1.0,sy=v=>h-pb-(v-y0)/(y1-y0)*(h-pt-pb);
+   let s=`<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" font-family="${MONO}"><rect x="${sx(1)}" y="${sy(y1)}" width="${sx(20)-sx(1)}" height="${sy(y0)-sy(y1)}" fill="#fff" stroke="${t.line}"/>`;
+   s+=`<rect x="${sx(1)}" y="${sy(y1)}" width="${sx(2.5)-sx(1)}" height="${sy(y0)-sy(y1)}" fill="rgba(217,154,0,.08)"/><rect x="${sx(2.5)}" y="${sy(y1)}" width="${sx(6)-sx(2.5)}" height="${sy(y0)-sy(y1)}" fill="rgba(35,136,90,.10)"/><rect x="${sx(8)}" y="${sy(y1)}" width="${sx(20)-sx(8)}" height="${sy(y0)-sy(y1)}" fill="rgba(201,71,47,.06)"/>`;
+   for(const v of[0.6,0.7,0.8,0.9,1.0])s+=`<line x1="${sx(1)}" y1="${sy(v)}" x2="${sx(20)}" y2="${sy(v)}" stroke="${t.line}" opacity=".6"/><text x="${sx(1)-8}" y="${sy(v)+4}" font-size="12" text-anchor="end" fill="${t.muted}">${v.toFixed(1)}</text>`;
+   for(const d of[1,3,5,8,10,12,15,20])s+=`<text x="${sx(d)}" y="${sy(y0)+20}" font-size="12" text-anchor="middle" fill="${t.muted}">${d}</text>`;
+   const path=a=>a.map((v,i)=>(i?'L':'M')+sx(VC.d[i]).toFixed(1)+' '+sy(v).toFixed(1)).join(' ');
+   s+=`<path d="${path(VC.train)}" fill="none" stroke="${t.muted}" stroke-width="3" stroke-dasharray="7 5"/><path d="${path(VC.cv)}" fill="none" stroke="${t.good}" stroke-width="4"/>`;
+   VC.d.forEach((d,i)=>{s+=`<circle cx="${sx(d)}" cy="${sy(VC.train[i])}" r="4.5" fill="${t.muted}"/><circle cx="${sx(d)}" cy="${sy(VC.cv[i])}" r="5.5" fill="${t.good}" stroke="#fff" stroke-width="1.5"/>`});
+   s+=`<text x="${sx(18)}" y="${sy(0.95)+24}" font-size="13.5" fill="${t.muted}" font-weight="600" text-anchor="middle">training</text><text x="${sx(17.5)}" y="${sy(0.572)+24}" font-size="13.5" fill="${t.good}" font-weight="700" text-anchor="middle">cross-validation</text>`;
+   s+=`<text x="${sx(1.75)}" y="${sy(y1)+20}" font-size="12" text-anchor="middle" fill="${t.amberT}">under</text><text x="${sx(4.25)}" y="${sy(y1)+20}" font-size="12" text-anchor="middle" fill="${t.good}" font-weight="700">sweet spot</text><text x="${sx(14)}" y="${sy(y1)+20}" font-size="12" text-anchor="middle" fill="${t.risk}">overfitting: the gap grows</text>`;
+   s+=`<text x="${sx(10.5)}" y="${h-10}" font-size="13.5" text-anchor="middle" fill="${t.ink}">max_depth →</text><text transform="translate(16,${sy(0.775)}) rotate(-90)" font-size="13.5" text-anchor="middle" fill="${t.ink}">ROC-AUC →</text>`;
+   return s+'</svg>'},
+ prune:()=>{
+   const T=(d,path)=>{if(d===4)return{leaf:'',cls:(path.split('').reduce((a,c)=>a+(+c),0))%2?'risk':'good'};return{q:'',yes:T(d+1,path+'0'),no:T(d+1,path+'1')}};
+   const root=T(0,'');const cut=n=>{n.cut=true;if(n.yes){cut(n.yes);cut(n.no)}};
+   cut(root.yes.yes.yes);cut(root.yes.yes.no);cut(root.no.yes.yes);cut(root.no.yes.no);cut(root.no.no.no.yes);cut(root.no.no.no.no);cut(root.yes.no.yes.yes);cut(root.yes.no.yes.no);
+   root.yes.yes.leaf='';delete root.yes.yes.q;root.yes.yes.cls='risk';root.yes.yes.pruned=true;
+   return tree(root,{w:660,h:330,qw:34,lw:30,nh:26,fs:10,labels:false,
+     extra:(N,t)=>{let s='';const sc=[root.yes.yes,root.no.yes,root.no.no.no,root.yes.no.yes];sc.forEach(n=>{s+=`<text x="${n._x}" y="${n._y+5}" font-size="16" text-anchor="middle" fill="${t.risk}">✂</text>`});
+       s+=`<text x="4" y="14" font-size="12.5" font-family="${MONO}" fill="${t.muted}">✂ = branch cut back to a single leaf</text>`;return s}})},
+ heat:()=>{const all=GRID.v.flat(),lo=Math.min(...all),hi=Math.max(...all),best=hi;
+   const col=v=>{const f=(v-lo)/(hi-lo);return `rgba(35,136,90,${(0.08+0.62*f).toFixed(2)})`};
+   return `<table class="heat"><tr><th>max_depth ↓ · min_samples_leaf →</th>${GRID.leaf.map(l=>`<th>${l}</th>`).join('')}</tr>${GRID.v.map((row,i)=>`<tr><th>${GRID.depth[i]}</th>${row.map(v=>`<td style="background:${col(v)};${v===best?'outline:3px solid #D99A00;outline-offset:-3px;font-weight:700':''}">${v.toFixed(3)}</td>`).join('')}</tr>`).join('')}</table>`},
+ kfold:()=>{const w=560,rh=16,g=5,R=5,lw=70;let s=`<svg viewBox="0 0 ${w} ${R*(rh+g)+22}" xmlns="http://www.w3.org/2000/svg" font-family="${MONO}">`;
+   for(let i=0;i<R;i++){const y=i*(rh+g);s+=`<text x="0" y="${y+12}" font-size="11.5" fill="#5E6B63">fold ${i+1}</text>`;for(let j=0;j<R;j++)s+=`<rect x="${lw+j*(w-lw)/R+1}" y="${y}" width="${(w-lw)/R-2}" height="${rh}" rx="3" fill="${j===i?'#D99A00':'#23885A'}" opacity="${j===i?1:.75}"/>`}
+   s+=`<text x="${lw}" y="${R*(rh+g)+14}" font-size="11.5" fill="#5E6B63">green = train · amber = validate · score = average of 5</text>`;return s+'</svg>'},
+ unstable:()=>{const pan=(m,P,lab)=>`<div class="col" style="gap:4px"><h3 style="font-size:20px">${lab}</h3>${regions({w:540,h:390,pts:P,model:m,r:4})}<p style="font-family:var(--mono);font-size:14.5px">first question: <b class="hl">${rootText(m)}</b></p></div>`;
+   return `<div class="two even" style="gap:44px">${pan(MA,SA,'Sample A · 150 applicants')}${pan(MB,SB,'Sample B · 150 applicants')}</div>`},
+ cw:()=>{const t=LT,w=640,h=330,groups=[['Recall (defaulters caught)',0],['Precision (flagged who default)',1],['Accuracy',2]],bw=64,sy=v=>270-v*230;
+   let s=`<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" font-family="${MONO}"><line x1="20" y1="270" x2="${w-10}" y2="270" stroke="${t.muted}"/>`;
+   groups.forEach(([lab,k],i)=>{const cx=110+i*205;[[CW.none[k],'#B9B4A3','None'],[CW.bal[k],t.amber,'balanced']].forEach(([v,c,nm],j)=>{const x=cx-bw-4+j*(bw+8);s+=`<rect x="${x}" y="${sy(v)}" width="${bw}" height="${270-sy(v)}" rx="4" fill="${c}"/><text x="${x+bw/2}" y="${sy(v)-7}" font-size="14" text-anchor="middle" fill="${t.ink}" font-weight="700">${pct(v)}</text>`});
+     s+=`<text x="${cx}" y="292" font-size="12.5" text-anchor="middle" fill="${t.ink}">${lab.split(' (')[0]}</text>${lab.includes('(')?`<text x="${cx}" y="309" font-size="11" text-anchor="middle" fill="${t.muted}">(${lab.split(' (')[1]}</text>`:''}`});
+   s+=`<rect x="${w-250}" y="6" width="14" height="14" fill="#B9B4A3"/><text x="${w-230}" y="18" font-size="12.5" fill="${t.ink}">class_weight=None</text><rect x="${w-250}" y="28" width="14" height="14" fill="${t.amber}"/><text x="${w-230}" y="40" font-size="12.5" fill="${t.ink}">class_weight="balanced"</text>`;
+   return s+'</svg>'},
+ cm:()=>{const[[tn,fp],[fn,tp]]=CM;return `<div class="cm"><div></div><div class="hd">predicted repaid</div><div class="hd">predicted default</div>
+   <div class="hd" style="align-items:flex-end">actual repaid</div><div style="background:#E2F3E8"><span class="v">${tn.toLocaleString()}</span>correct</div><div style="background:#FBE4DD"><span class="v">${fp}</span>good customer flagged</div>
+   <div class="hd" style="align-items:flex-end">actual default</div><div style="background:#FBE4DD;outline:3px solid #C9472F;outline-offset:-3px"><span class="v">${fn}</span>defaulter missed</div><div style="background:#E2F3E8"><span class="v">${tp}</span>defaulter caught</div></div>
+   <p style="font-size:16px;margin-top:10px">Recall = ${tp} ÷ ${tp+fn} = <b>${pct(tp/(tp+fn))}</b> of defaulters caught.</p>`},
+ thrTable:()=>`<table style="font-size:15.5px"><tr><th>cut-off</th><th>flagged as risky</th><th>recall (caught)</th><th>precision</th></tr>${THR.map(([t_,r,p,f])=>`<tr class="${t_===0.3?'on':''}"><td class="num">${t_.toFixed(1)}</td><td class="num">${pct(f)}</td><td class="num">${pct(r)}</td><td class="num">${pct(p)}</td></tr>`).join('')}</table><p class="cap" style="margin-bottom:12px">Lower cut-off → catch more defaulters, but flag more good customers.</p>`,
+ impBars:()=>barsHTML(IMP,0.65,'#B9B4A3',v=>v.toFixed(3)),
+ permBars:()=>barsHTML(PERM,0.11,'#23885A',v=>v.toFixed(3)),
+ forest:()=>{const t=LT,W=1136,H=240;let s=`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="${MONO}">`;
+   const mini=(cx,cy,seed,vote)=>{const r=rng(seed);const leaf=()=>r()<.5?t.risk:t.good;s+=`<line x1="${cx}" y1="${cy}" x2="${cx-40}" y2="${cy+48}" stroke="${t.line}" stroke-width="2"/><line x1="${cx}" y1="${cy}" x2="${cx+40}" y2="${cy+48}" stroke="${t.line}" stroke-width="2"/><line x1="${cx+40}" y1="${cy+48}" x2="${cx+18}" y2="${cy+96}" stroke="${t.line}" stroke-width="2"/><line x1="${cx+40}" y1="${cy+48}" x2="${cx+62}" y2="${cy+96}" stroke="${t.line}" stroke-width="2"/>`;
+     s+=`<rect x="${cx-16}" y="${cy-11}" width="32" height="22" rx="5" fill="#fff" stroke="${t.amber}" stroke-width="2"/><rect x="${cx+24}" y="${cy+37}" width="32" height="22" rx="5" fill="#fff" stroke="${t.amber}" stroke-width="2"/><circle cx="${cx-40}" cy="${cy+48}" r="10" fill="${leaf()}"/><circle cx="${cx+18}" cy="${cy+96}" r="10" fill="${leaf()}"/><circle cx="${cx+62}" cy="${cy+96}" r="10" fill="${leaf()}"/>`;
+     s+=`<text x="${cx+10}" y="${cy+142}" font-size="13" text-anchor="middle" fill="${vote?t.risk:t.good}" font-weight="700">${vote?'default':'repay'}</text>`};
+   const votes=[1,0,1,1,0,1];votes.forEach((v,i)=>mini(70+i*140,30,i*7+3,v));
+   s+=`<path d="M890 110 H950" stroke="${t.amber}" stroke-width="4"/><path d="M958 110 l-14 -9 v18z" fill="${t.amber}"/>`;
+   s+=`<rect x="970" y="62" width="160" height="96" rx="14" fill="#FBE4DD" stroke="${t.risk}" stroke-width="2.5"/><text x="1050" y="96" font-size="14" text-anchor="middle" fill="${t.ink}">majority vote</text><text x="1050" y="124" font-size="20" text-anchor="middle" fill="${t.risk}" font-weight="700">default</text><text x="1050" y="146" font-size="12.5" text-anchor="middle" fill="${t.muted}">4 of 6 trees</text>`;
+   s+=`<text x="430" y="${H-4}" font-size="13" text-anchor="middle" fill="${t.muted}">each tree trained on a different random sample</text>`;return s+'</svg>'}
+};
+document.querySelectorAll('[data-fig]').forEach(el=>{const f=FIG[el.dataset.fig];if(f)el.innerHTML=f()});
+
+/* ---------- deck engine ---------- */
+const frames=[...document.querySelectorAll('.frame')],N=frames.length;
+frames.forEach((f,i)=>{const sl=f.querySelector('.slide');const ft=document.createElement('div');ft.className='foot';ft.innerHTML=`<span>Decision Trees</span><span>${i+1} / ${N}</span>`;sl.appendChild(ft)});
+if(location.hash==='#print-notes')document.documentElement.classList.add('print-notes');
+if(location.hash==='#overview')document.documentElement.classList.add('overview');
+let cur=0;const m=location.hash.match(/^#slide-(\d+)$/);if(m)cur=Math.min(N-1,Math.max(0,+m[1]-1));
+const panel=document.getElementById('notepanel'),ntext=document.getElementById('notetext');
+function fit(){const s=Math.min(innerWidth/1280,(innerHeight-(panel.hidden?0:panel.offsetHeight))/720);document.documentElement.style.setProperty('--s',s);
+  document.getElementById('deck').style.bottom=panel.hidden?'0':panel.offsetHeight+'px'}
+function show(i){cur=Math.max(0,Math.min(N-1,i));frames.forEach((f,j)=>f.classList.toggle('active',j===cur));
+  document.getElementById('count').textContent=(cur+1)+' / '+N;document.getElementById('progress').style.width=((cur+1)/N*100)+'%';
+  const n=frames[cur].querySelector('.notes');ntext.textContent=n?n.textContent:'';
+  if(!['#print-notes','#overview'].includes(location.hash))history.replaceState(null,'','#slide-'+(cur+1));fit()}
+addEventListener('keydown',e=>{if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();show(cur+1)}
+  else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();show(cur-1)}
+  else if(e.key==='Home')show(0);else if(e.key==='End')show(N-1);
+  else if(e.key==='n'||e.key==='N'){panel.hidden=!panel.hidden;fit()}
+  else if(e.key==='f'||e.key==='F'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})}});
+document.getElementById('prev').onclick=()=>show(cur-1);document.getElementById('next').onclick=()=>show(cur+1);
+document.getElementById('nbtn').onclick=()=>{panel.hidden=!panel.hidden;fit()};
+document.getElementById('fbtn').onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})};
+addEventListener('resize',fit);show(cur);
+</script>
+</body>
+</html>
